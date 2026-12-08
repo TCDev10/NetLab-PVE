@@ -1122,10 +1122,7 @@ pub fn try_install_qemu() -> AppResult<String> {
 
 /// Download QEMU Windows installer with progress, then launch it.
 #[tauri::command]
-pub fn download_and_install_qemu(
-    app: AppHandle,
-    state: State<'_, AppState>,
-) -> AppResult<String> {
+pub fn download_and_install_qemu(app: AppHandle, state: State<'_, AppState>) -> AppResult<String> {
     let data_dir = supervisor_data_dir(&state)?;
     let app_for_cb = app.clone();
     let on_progress: crate::supervisor::image_manager::ProgressCallback =

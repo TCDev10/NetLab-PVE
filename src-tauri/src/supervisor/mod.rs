@@ -10,8 +10,8 @@ pub mod supervisor;
 pub use image_manager::DownloadProgress;
 pub use onboarding::{
     check_system_readiness, download_and_install_qemu, download_qemu_installer, mark_completed,
-    mark_skipped, open_accel_instructions, run_onboarding_smoke, try_install_qemu,
-    SmokeTestResult, SystemReadiness, QEMU_WIN64_SETUP_URL,
+    mark_skipped, open_accel_instructions, run_onboarding_smoke, try_install_qemu, SmokeTestResult,
+    SystemReadiness, QEMU_WIN64_SETUP_URL,
 };
 pub use platform_probe::PlatformProbe;
 pub use supervisor::{

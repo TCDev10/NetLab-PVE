@@ -474,15 +474,11 @@ export function FirstRunWizardModal({ open: isOpen, onReady }: Props) {
                       Importa .qcow2 Locale
                     </button>
                     {ready.downloadUrl ? (
-                      <p className="muted appliance-source">
-                        Sorgente:{" "}
-                        <a
-                          href={ready.downloadUrl}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          {ready.downloadUrl}
-                        </a>
+                      <p className="muted appliance-source" title={ready.downloadUrl}>
+                        Sorgente download: {ready.downloadUrl}
+                        {" — "}
+                        se la Release GitHub non esiste ancora, usa «Importa
+                        .qcow2 Locale».
                       </p>
                     ) : null}
                   </div>

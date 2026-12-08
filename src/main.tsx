@@ -16,6 +16,24 @@ try {
   document.documentElement.setAttribute("data-theme", "cpt");
 }
 
+// Prevent external <a href="https://..."> from navigating the WebView away
+// (Edge would show "can't reach this page" inside the app window).
+document.addEventListener(
+  "click",
+  (e) => {
+    const t = e.target;
+    if (!(t instanceof Element)) return;
+    const a = t.closest("a[href]");
+    if (!a) return;
+    const href = a.getAttribute("href") ?? "";
+    if (/^https?:\/\//i.test(href) || href.startsWith("//")) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  },
+  true,
+);
+
 function hideHtmlSplash(): void {
   const el = document.getElementById("boot-splash");
   if (el) {

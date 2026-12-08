@@ -290,8 +290,7 @@ pub fn check_system_readiness(data_dir: &Path) -> SystemReadiness {
     // Hard gate: shell only after completed onboarding AND local deps OK.
     // Skipping alone no longer unlocks the app. Accel is checked in UI but
     // not required to leave the wizard (TCG fallback still works).
-    let deps_ok =
-        appliance_present && probe.qemu_binary.is_some() && warm_snapshot_ready;
+    let deps_ok = appliance_present && probe.qemu_binary.is_some() && warm_snapshot_ready;
     let should_show_wizard = !prefs.completed || !deps_ok;
 
     SystemReadiness {
@@ -313,8 +312,7 @@ pub fn check_system_readiness(data_dir: &Path) -> SystemReadiness {
 }
 
 /// Pinned official Windows x64 installer (qemu.weilnetz.de), matching winget package source.
-pub const QEMU_WIN64_SETUP_URL: &str =
-    "https://qemu.weilnetz.de/w64/qemu-w64-setup-20261201.exe";
+pub const QEMU_WIN64_SETUP_URL: &str = "https://qemu.weilnetz.de/w64/qemu-w64-setup-20261201.exe";
 
 fn qemu_install_hint() -> String {
     if cfg!(windows) {

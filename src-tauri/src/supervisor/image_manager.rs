@@ -20,8 +20,9 @@ pub const SHA256SUMS_NAME: &str = "SHA256SUMS";
 pub const MANIFEST_NAME: &str = "appliance.manifest.json";
 
 /// Default GitHub Releases download base (overridable at build/runtime).
+/// Must match the public repo that publishes `SHA256SUMS` + appliance qcow2 assets.
 pub const DEFAULT_APPLIANCE_BASE_URL: &str =
-    "https://github.com/TCDev/NetLab-PVE/releases/latest/download";
+    "https://github.com/TCDev10/NetLab-PVE/releases/latest/download";
 
 /// Resolve appliance CDN / GitHub Releases base URL.
 ///
@@ -275,7 +276,13 @@ impl ImageManager {
             });
         }
 
-        let sums_text = download_text(&sums_url)?;
+        let sums_text = download_text(&sums_url).map_err(|e| {
+            AppError::Engine(format!(
+                "Impossibile scaricare SHA256SUMS da {sums_url}: {e}. \
+                 Crea una GitHub Release con asset `{SHA256SUMS_NAME}` e `{image_name}`, \
+                 oppure usa «Importa .qcow2 Locale»."
+            ))
+        })?;
         let expected = parse_sha256sums(&sums_text, image_name).ok_or_else(|| {
             AppError::Engine(format!(
                 "SHA256SUMS non contiene hash per {image_name} (URL {sums_url})"
@@ -370,9 +377,8 @@ fn download_http(url: &str, dest: &Path, on_progress: Option<&ProgressCallback>)
         Ok(()) => Ok(()),
         Err(e) if url.starts_with("http://") => {
             // Local test servers: fall back to tiny raw client.
-            download_http_raw(url, dest, on_progress).map_err(|raw_err| {
-                AppError::Engine(format!("{e}; fallback raw: {raw_err}"))
-            })
+            download_http_raw(url, dest, on_progress)
+                .map_err(|raw_err| AppError::Engine(format!("{e}; fallback raw: {raw_err}")))
         }
         Err(e) => Err(e),
     }
@@ -393,7 +399,11 @@ fn curl_binaries() -> Vec<std::path::PathBuf> {
     {
         bins.push(std::path::PathBuf::from(r"C:\Windows\System32\curl.exe"));
         if let Ok(sysroot) = std::env::var("SystemRoot") {
-            bins.push(std::path::PathBuf::from(sysroot).join("System32").join("curl.exe"));
+            bins.push(
+                std::path::PathBuf::from(sysroot)
+                    .join("System32")
+                    .join("curl.exe"),
+            );
         }
     }
     bins
@@ -508,13 +518,9 @@ fn download_http_raw(
     on_progress: Option<&ProgressCallback>,
 ) -> AppResult<()> {
     // Extremely small HTTP/1.1 client for http:// host:port/path (used by unit tests).
-    let url = url
-        .strip_prefix("http://")
-        .ok_or_else(|| {
-            AppError::Engine(
-                "download HTTPS richiede curl di sistema o client TLS interno".into(),
-            )
-        })?;
+    let url = url.strip_prefix("http://").ok_or_else(|| {
+        AppError::Engine("download HTTPS richiede curl di sistema o client TLS interno".into())
+    })?;
     let (host_port, path) = url
         .split_once('/')
         .map(|(h, p)| (h, format!("/{p}")))
