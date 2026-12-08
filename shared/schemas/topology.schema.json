@@ -1,0 +1,243 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://netlab-pve.local/schemas/topology.schema.json",
+  "title": "NetLabTopology",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "name",
+    "version",
+    "createdAt",
+    "updatedAt",
+    "nodes",
+    "links",
+    "gradingRules",
+    "metadata"
+  ],
+  "properties": {
+    "id": { "type": "string", "format": "uuid" },
+    "name": { "type": "string", "minLength": 1 },
+    "version": { "type": "string" },
+    "createdAt": { "type": "string", "format": "date-time" },
+    "updatedAt": { "type": "string", "format": "date-time" },
+    "nodes": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/Node" }
+    },
+    "links": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/Link" }
+    },
+    "gradingRules": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/GradingRule" }
+    },
+    "metadata": { "$ref": "#/$defs/TopologyMetadata" }
+  },
+  "$defs": {
+    "Position": {
+      "type": "object",
+      "required": ["x", "y"],
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" }
+      }
+    },
+    "Interface": {
+      "type": "object",
+      "required": ["id", "name", "media", "enabled", "mtu"],
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "mac": { "type": ["string", "null"] },
+        "ipv4": { "type": ["string", "null"] },
+        "ipv6": { "type": ["string", "null"] },
+        "media": { "enum": ["ethernet", "wireless", "serial"] },
+        "enabled": { "type": "boolean" },
+        "mtu": { "type": "integer", "minimum": 68 }
+      }
+    },
+    "WirelessParams": {
+      "type": "object",
+      "required": [
+        "ssid",
+        "band",
+        "channel",
+        "widthMhz",
+        "standard",
+        "mloEnabled",
+        "mloLinks",
+        "txPowerDbm",
+        "security"
+      ],
+      "properties": {
+        "ssid": { "type": "string" },
+        "band": { "enum": ["band2_4", "band5", "band6"] },
+        "channel": { "type": "integer" },
+        "widthMhz": { "type": "integer" },
+        "standard": {
+          "enum": ["wifi4", "wifi5", "wifi6", "wifi6_e", "wifi7"]
+        },
+        "mloEnabled": { "type": "boolean" },
+        "mloLinks": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/MloLink" }
+        },
+        "txPowerDbm": { "type": "number" },
+        "security": {
+          "enum": ["open", "wpa2_psk", "wpa3_sae", "wpa3_enterprise"]
+        }
+      }
+    },
+    "MloLink": {
+      "type": "object",
+      "required": ["band", "channel", "widthMhz"],
+      "properties": {
+        "band": { "enum": ["band2_4", "band5", "band6"] },
+        "channel": { "type": "integer" },
+        "widthMhz": { "type": "integer" }
+      }
+    },
+    "ServiceConfig": {
+      "type": "object",
+      "required": ["id", "name", "serviceType", "enabled", "config"],
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "serviceType": {
+          "enum": ["dhcp", "dns", "http", "https", "ssh", "ftp", "custom"]
+        },
+        "enabled": { "type": "boolean" },
+        "config": {}
+      }
+    },
+    "Node": {
+      "type": "object",
+      "required": ["id", "name", "nodeType", "position", "interfaces", "services"],
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "nodeType": {
+          "enum": [
+            "router",
+            "switch",
+            "host",
+            "access_point",
+            "server",
+            "firewall",
+            "cloud"
+          ]
+        },
+        "position": { "$ref": "#/$defs/Position" },
+        "interfaces": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/Interface" }
+        },
+        "services": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ServiceConfig" }
+        },
+        "wireless": {
+          "anyOf": [{ "$ref": "#/$defs/WirelessParams" }, { "type": "null" }]
+        }
+      }
+    },
+    "LinkDegradation": {
+      "type": "object",
+      "required": [
+        "latencyMs",
+        "jitterMs",
+        "packetLossPercent",
+        "corruptionPercent"
+      ],
+      "properties": {
+        "latencyMs": { "type": "number" },
+        "jitterMs": { "type": "number" },
+        "packetLossPercent": { "type": "number" },
+        "bandwidthMbps": { "type": ["number", "null"] },
+        "corruptionPercent": { "type": "number" }
+      }
+    },
+    "Link": {
+      "type": "object",
+      "required": [
+        "id",
+        "sourceNodeId",
+        "sourceInterfaceId",
+        "targetNodeId",
+        "targetInterfaceId",
+        "linkType"
+      ],
+      "properties": {
+        "id": { "type": "string" },
+        "sourceNodeId": { "type": "string" },
+        "sourceInterfaceId": { "type": "string" },
+        "targetNodeId": { "type": "string" },
+        "targetInterfaceId": { "type": "string" },
+        "linkType": { "enum": ["wired", "wireless"] },
+        "degradation": {
+          "anyOf": [{ "$ref": "#/$defs/LinkDegradation" }, { "type": "null" }]
+        }
+      }
+    },
+    "GradingRule": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "description",
+        "ruleType",
+        "points",
+        "criteria"
+      ],
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "ruleType": {
+          "enum": ["connectivity", "configuration", "protocol", "custom"]
+        },
+        "points": { "type": "integer" },
+        "criteria": {}
+      }
+    },
+    "TopologyMetadata": {
+      "type": "object",
+      "properties": {
+        "author": { "type": ["string", "null"] },
+        "description": { "type": ["string", "null"] },
+        "tags": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "SimulationPacket": {
+      "type": "object",
+      "required": [
+        "id",
+        "sourceNodeId",
+        "destinationNodeId",
+        "protocol",
+        "payloadSize",
+        "ttl",
+        "timestampMs",
+        "path"
+      ],
+      "properties": {
+        "id": { "type": "string" },
+        "sourceNodeId": { "type": "string" },
+        "destinationNodeId": { "type": "string" },
+        "protocol": { "type": "string" },
+        "payloadSize": { "type": "integer" },
+        "ttl": { "type": "integer" },
+        "timestampMs": { "type": "integer" },
+        "path": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://netlab-pve.local/schemas/engine-status.schema.json",
+  "title": "EngineStatus",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "state",
+    "nodeCount",
+    "linkCount",
+    "mode",
+    "projectOpen",
+    "projectName",
+    "projectPath",
+    "message"
+  ],
+  "properties": {
+    "state": {
+      "enum": [
+        "not_initialized",
+        "starting",
+        "ready",
+        "running",
+        "stopping",
+        "error"
+      ]
+    },
+    "nodeCount": { "type": "integer", "minimum": 0 },
+    "linkCount": { "type": "integer", "minimum": 0 },
+    "mode": { "enum": ["local", "realtime", "simulation"] },
+    "projectOpen": { "type": "boolean" },
+    "projectName": { "type": ["string", "null"] },
+    "projectPath": { "type": ["string", "null"] },
+    "message": { "type": ["string", "null"] }
+  }
+}
