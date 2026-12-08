@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://netlab-pve.local/schemas/nic-modules.schema.json",
+  "title": "NetLabNicModules",
+  "description": "NIC / transceiver catalog, slot form-factors, and negotiated link speed fields.",
+  "$defs": {
+    "NicModuleSpec": {
+      "type": "string",
+      "enum": [
+        "copper_100_m",
+        "copper_1_g",
+        "copper_2_5_g",
+        "copper_5_g",
+        "copper_10_g",
+        "sfp_1_g_fiber",
+        "sfp_plus_10_g_fiber",
+        "sfp28_25_g_fiber",
+        "qsfp_plus_40_g_fiber",
+        "qsfp28_100_g_fiber",
+        "wifi7_mlo_card",
+        "media_converter_10_g_copper_to_sfp_plus",
+        "serial",
+        "ethernet1g",
+        "multi_gigabit",
+        "sfp_plus",
+        "sfp28_10g",
+        "wifi7_card"
+      ]
+    },
+    "SlotFormFactor": {
+      "type": "string",
+      "enum": ["pcie_nic", "sfp", "sfp_plus", "sfp28", "qsfp_plus", "qsfp28"]
+    },
+    "PhysicalMedium": {
+      "type": "string",
+      "enum": ["copper", "fiber", "wireless", "serial", "media_converter"]
+    },
+    "HardwareSlot": {
+      "type": "object",
+      "required": ["id", "label"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string" },
+        "label": { "type": "string" },
+        "formFactor": { "$ref": "#/$defs/SlotFormFactor", "default": "pcie_nic" },
+        "module": {
+          "anyOf": [{ "$ref": "#/$defs/NicModuleSpec" }, { "type": "null" }]
+        },
+        "interfaceId": { "type": ["string", "null"] }
+      }
+    }
+  }
+}

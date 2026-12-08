@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master, develop]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -Dwarnings
+
+jobs:
+  verify:
+    name: fmt · clippy · test · frontend · appliance
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+
+      - name: Install Linux Tauri deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libssl-dev
+
+      - name: cargo fmt --check
+        run: cargo fmt --all -- --check
+
+      - name: cargo clippy --workspace
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: cargo test --workspace
+        run: cargo test --workspace
+
+      - name: npm ci + build
+        run: |
+          npm ci || npm install
+          npm run build
+
+      - name: bash -n appliance scripts
+        run: |
+          mapfile -d '' scripts < <(find appliance -type f \( -name '*.sh' -o -name '*.bash' \) -print0)
+          if [[ ${#scripts[@]} -eq 0 ]]; then
+            echo "no appliance shell scripts"
+            exit 0
+          fi
+          for s in "${scripts[@]}"; do
+            echo "bash -n $s"
+            bash -n "$s"
+          done
+
+      - name: Headless smoke (dry-run)
+        run: |
+          cargo build -p netlab-pve
+          ./target/debug/netlab-pve --smoke-test-headless

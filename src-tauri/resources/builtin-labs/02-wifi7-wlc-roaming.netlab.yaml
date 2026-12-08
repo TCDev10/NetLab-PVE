@@ -1,0 +1,97 @@
+version: "1.1"
+name: "02 - Enterprise Wi-Fi 7 MLO (6 GHz, 320 MHz) con WLC, Roaming e RADIUS"
+metadata:
+  author: "NetLab PVE"
+  description: "WLC + 2 LAP Wi-Fi 7 MLO, RADIUS AAA, laptop e smartphone con roaming 802.11r."
+  tags: [wifi7, mlo, wlc, radius, roaming]
+nodes:
+  - name: WLC1
+    type: wlc
+    position: { x: 300, y: 60 }
+    interfaces:
+      - { name: eth0, media: ethernet, ipv4: "10.0.0.2/24" }
+      - { name: eth1, media: ethernet }
+  - name: LAP-A
+    type: access_point
+    position: { x: 140, y: 200 }
+    interfaces:
+      - { name: eth0, media: ethernet }
+      - { name: wlan0, media: wireless }
+    wireless:
+      band: band6
+      channel: 37
+      width_mhz: 320
+      standard: wifi7
+      mlo_enabled: true
+      mlo_links:
+        - { band: band5, channel: 36, width_mhz: 160 }
+        - { band: band6, channel: 37, width_mhz: 320 }
+      tx_power_dbm: 20
+      security: wpa3_sae
+  - name: LAP-B
+    type: access_point
+    position: { x: 460, y: 200 }
+    interfaces:
+      - { name: eth0, media: ethernet }
+      - { name: wlan0, media: wireless }
+    wireless:
+      band: band6
+      channel: 53
+      width_mhz: 320
+      standard: wifi7
+      mlo_enabled: true
+      mlo_links:
+        - { band: band5, channel: 100, width_mhz: 160 }
+        - { band: band6, channel: 53, width_mhz: 320 }
+      tx_power_dbm: 20
+      security: wpa3_sae
+  - name: SW-Core
+    type: switch
+    position: { x: 300, y: 200 }
+    interfaces:
+      - { name: Gi0/0, media: ethernet }
+      - { name: Gi0/1, media: ethernet }
+      - { name: Gi0/2, media: ethernet }
+      - { name: Gi0/3, media: ethernet }
+  - name: AAA-RADIUS
+    type: server
+    position: { x: 520, y: 60 }
+    interfaces:
+      - { name: eth0, media: ethernet, ipv4: "10.0.0.10/24" }
+    services:
+      - { type: radius, name: radius, enabled: true }
+  - name: Laptop-WiFi7
+    type: host
+    position: { x: 140, y: 360 }
+    interfaces:
+      - { name: eth0, media: ethernet }
+      - { name: wlan0, media: wireless }
+  - name: Phone-Staff
+    type: host
+    position: { x: 460, y: 360 }
+    interfaces:
+      - { name: eth0, media: ethernet }
+      - { name: wlan0, media: wireless }
+links:
+  - endpoints: ["WLC1:eth0", "SW-Core:Gi0/0"]
+    type: wired
+  - endpoints: ["LAP-A:eth0", "SW-Core:Gi0/1"]
+    type: wired
+  - endpoints: ["LAP-B:eth0", "SW-Core:Gi0/2"]
+    type: wired
+  - endpoints: ["AAA-RADIUS:eth0", "SW-Core:Gi0/3"]
+    type: wired
+wireless_networks:
+  - ssid: NetLab-WiFi7
+    ap: LAP-A
+    stations: [Laptop-WiFi7, Phone-Staff]
+    band: band6
+    channel: 37
+    width_mhz: 320
+    standard: wifi7
+    mlo_enabled: true
+    mlo_links:
+      - { band: band5, channel: 36, width_mhz: 160 }
+      - { band: band6, channel: 37, width_mhz: 320 }
+    tx_power_dbm: 20
+    security: wpa3_sae

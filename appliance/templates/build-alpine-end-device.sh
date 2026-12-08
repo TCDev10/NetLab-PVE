@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # build-alpine-end-device.sh — Alpine Linux LXC template for NetLab PC/laptop/server
-# end-devices. Runtime RAM budget: < 35 MB.
+# end-devices. Runtime RAM budget: < 35 MB (server role may use more when services run).
 #
-# Packages: iproute2, iputils, bind-tools, curl, iperf3, udhcpc, dhclient,
-#           nftables, openssh-client, python3, nodejs + static netlab-guest-agent (musl).
+# Packages: networking + Packet Tracer–style server services (dnsmasq, unbound, caddy,
+# openssl, wireguard-tools, mosquitto, chrony, rsyslog, freeradius) + netlab-guest-agent.
 #
 # Usage:
 #   ./appliance/templates/build-alpine-end-device.sh [--arch x86_64|aarch64] [--out DIR]
@@ -53,7 +53,11 @@ mkdir -p "${ROOTFS}" "${STAGING}" \
   "${ROOTFS}/usr/bin" \
   "${ROOTFS}/etc/init.d" \
   "${ROOTFS}/etc/netlab" \
+  "${ROOTFS}/etc/netlab/services" \
   "${ROOTFS}/run/netlab" \
+  "${ROOTFS}/run/netlab/services" \
+  "${ROOTFS}/var/www/html" \
+  "${ROOTFS}/var/log" \
   "${ROOTFS}/etc/apk"
 
 PACKAGES=(
@@ -71,50 +75,36 @@ PACKAGES=(
   openssh-client
   python3
   nodejs
+  # Server services (Packet Tracer Services tab → modern stack)
+  dnsmasq
+  unbound
+  caddy
+  openssl
+  wireguard-tools
+  mosquitto
+  mosquitto-clients
+  chrony
+  rsyslog
+  freeradius
+  lldpd
+  ethtool
+  asterisk
+  asterisk-sounds-en
+  vsftpd
+  tftp-hpa
+  net-snmp
+  net-snmp-tools
+  softflowd
 )
 
 # ---------------------------------------------------------------------------
 build_guest_agent_musl() {
   log "Compilazione statica netlab-guest-agent (musl) per ${ARCH}"
-  local target_triple
-  case "${ARCH}" in
-    x86_64) target_triple="x86_64-unknown-linux-musl" ;;
-    aarch64) target_triple="aarch64-unknown-linux-musl" ;;
-  esac
-
-  command -v cargo >/dev/null 2>&1 || die "cargo non disponibile"
-
-  (
-    cd "${REPO_ROOT}"
-    if command -v rustup >/dev/null 2>&1; then
-      rustup target add "${target_triple}" >/dev/null 2>&1 || true
-    fi
-
-    if rustup target list --installed 2>/dev/null | grep -qx "${target_triple}"; then
-      RUSTFLAGS="-C target-feature=+crt-static" \
-        cargo build -p netlab-guest-agent --release --target "${target_triple}"
-      cp -f "target/${target_triple}/release/netlab-guest-agent" \
-        "${ROOTFS}/usr/sbin/netlab-guest-agent"
-    else
-      log "Target musl ${target_triple} non installato — build release host (CI locale)"
-      cargo build -p netlab-guest-agent --release
-      local host_bin
-      host_bin="$(ls -1 target/release/netlab-guest-agent target/*/release/netlab-guest-agent 2>/dev/null | head -n1 || true)"
-      [[ -n "${host_bin}" && -f "${host_bin}" ]] || die "binario netlab-guest-agent non trovato"
-      cp -f "${host_bin}" "${ROOTFS}/usr/sbin/netlab-guest-agent"
-    fi
-  )
-  chmod 0755 "${ROOTFS}/usr/sbin/netlab-guest-agent"
-
-  # Prefer file(1) to assert static linkage when available.
-  if command -v file >/dev/null 2>&1; then
-    local info
-    info="$(file "${ROOTFS}/usr/sbin/netlab-guest-agent" || true)"
-    log "binario: ${info}"
-    if echo "${info}" | grep -qi 'dynamically linked'; then
-      log "WARN: binario dinamico — per Alpine usare target *-linux-musl"
-    fi
-  fi
+  local helper="${REPO_ROOT}/appliance/scripts/build-musl-agent.sh"
+  [[ -f "${helper}" ]] || die "helper musl assente: ${helper}"
+  chmod +x "${helper}" 2>/dev/null || true
+  bash "${helper}" "netlab-guest-agent" "netlab-guest-agent" "${ARCH}" \
+    "${ROOTFS}/usr/sbin/netlab-guest-agent"
 }
 
 # ---------------------------------------------------------------------------
@@ -141,7 +131,7 @@ write_openrc_service() {
 #!/sbin/openrc-run
 # OpenRC unit — avvia netlab-guest-agent sul Unix Domain Socket al boot LXC
 name="netlab-guest-agent"
-description="NetLab guest micro-agent (IP/DNS/nft live state)"
+description="NetLab guest micro-agent (IP/DNS/nft/services live state)"
 command="/usr/sbin/netlab-guest-agent"
 command_background="yes"
 pidfile="/run/netlab-guest-agent.pid"
@@ -154,6 +144,9 @@ depend() {
 
 start_pre() {
   checkpath --directory --mode 0755 /run/netlab
+  checkpath --directory --mode 0755 /run/netlab/services
+  checkpath --directory --mode 0755 /etc/netlab/services
+  checkpath --directory --mode 0755 /var/www/html
   export NETLAB_NODE_ROLE="${NETLAB_NODE_ROLE:-alpine-end-device}"
   export NETLAB_RUNTIME_DIR="${NETLAB_RUNTIME_DIR:-/run/netlab}"
   export NETLAB_GUEST_SOCK="${NETLAB_GUEST_SOCK:-/run/netlab/guest.sock}"
@@ -161,7 +154,6 @@ start_pre() {
 EOF
   chmod 0755 "${ROOTFS}/etc/init.d/netlab-guest-agent"
 
-  # Enable at default runlevel (symlink for OpenRC).
   mkdir -p "${ROOTFS}/etc/runlevels/default"
   ln -sfn /etc/init.d/netlab-guest-agent \
     "${ROOTFS}/etc/runlevels/default/netlab-guest-agent"
@@ -180,10 +172,10 @@ ram_budget_mb=${RAM_BUDGET_MB}
 packages=${PACKAGES[*]}
 guest_agent=/usr/sbin/netlab-guest-agent
 guest_sock=/run/netlab/guest.sock
-features=ipv4,ipv6,dhcp,slaac,nftables,diagnostics
+features=ipv4,ipv6,dhcp,slaac,nftables,diagnostics,services
+services=dnsmasq,unbound,caddy,openssl,wireguard-tools,mosquitto,chrony,rsyslog,freeradius
 EOF
 
-  # Ensure udhcpc is discoverable even when only busybox provides it.
   if [[ ! -e "${ROOTFS}/usr/sbin/udhcpc" ]]; then
     mkdir -p "${ROOTFS}/usr/sbin"
     ln -sfn /bin/busybox "${ROOTFS}/usr/sbin/udhcpc" 2>/dev/null || true
@@ -193,10 +185,17 @@ EOF
 netlab-end-device
 EOF
 
-  # Minimal resolv.conf placeholder — live edits go through guest-agent SetDnsServers.
   if [[ ! -f "${ROOTFS}/etc/resolv.conf" ]]; then
     printf 'nameserver 1.1.1.1\n' > "${ROOTFS}/etc/resolv.conf"
   fi
+
+  cat > "${ROOTFS}/var/www/html/index.html" <<'EOF'
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>NetLab</title></head>
+<body><h1>NetLab HTTP</h1><p>Managed by netlab-guest-agent / Caddy.</p></body>
+</html>
+EOF
 }
 
 write_metadata() {
@@ -209,9 +208,27 @@ write_metadata() {
   "packages": [
 $(printf '    "%s"' "${PACKAGES[0]}"; for p in "${PACKAGES[@]:1}"; do printf ',\n    "%s"' "$p"; done; printf '\n')
   ],
+  "services": [
+    "dnsmasq",
+    "unbound",
+    "caddy",
+    "openssl",
+    "wireguard-tools",
+    "mosquitto",
+    "chrony",
+    "rsyslog",
+    "freeradius",
+    "asterisk",
+    "vsftpd",
+    "tftp-hpa",
+    "net-snmp",
+    "softflowd"
+  ],
   "guestAgent": "/usr/sbin/netlab-guest-agent",
   "guestSocket": "/run/netlab/guest.sock",
   "openrcService": "/etc/init.d/netlab-guest-agent",
+  "servicesRoot": "/etc/netlab/services",
+  "webRoot": "/var/www/html",
   "rootfs": "${ROOTFS}"
 }
 EOF

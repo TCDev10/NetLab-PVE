@@ -45,7 +45,11 @@ pub fn generate_wpa_supplicant_conf(req: &WirelessConnectRequest) -> AgentResult
                 .passphrase
                 .as_deref()
                 .ok_or_else(|| AgentError::InvalidRf("passphrase WPA2 richiesta".into()))?;
-            lines.push("\tkey_mgmt=WPA-PSK".into());
+            if req.fast_transition {
+                lines.push("\tkey_mgmt=WPA-PSK FT-PSK".into());
+            } else {
+                lines.push("\tkey_mgmt=WPA-PSK".into());
+            }
             lines.push(format!("\tpsk=\"{pass}\""));
         }
         WirelessSecurity::Wpa3Sae => {
@@ -53,14 +57,22 @@ pub fn generate_wpa_supplicant_conf(req: &WirelessConnectRequest) -> AgentResult
                 .passphrase
                 .as_deref()
                 .ok_or_else(|| AgentError::InvalidRf("passphrase SAE richiesta".into()))?;
-            lines.push("\tkey_mgmt=SAE".into());
+            if req.fast_transition {
+                lines.push("\tkey_mgmt=SAE FT-SAE".into());
+            } else {
+                lines.push("\tkey_mgmt=SAE".into());
+            }
             lines.push("\tieee80211w=2".into());
             lines.push("\tsae_pwe=2".into());
             lines.push(format!("\tpsk=\"{pass}\""));
             lines.push(format!("\tsae_password=\"{pass}\""));
         }
         WirelessSecurity::Wpa3Enterprise => {
-            lines.push("\tkey_mgmt=WPA-EAP".into());
+            if req.fast_transition {
+                lines.push("\tkey_mgmt=WPA-EAP FT-EAP".into());
+            } else {
+                lines.push("\tkey_mgmt=WPA-EAP".into());
+            }
             lines.push("\tieee80211w=2".into());
             lines.push("\teap=TLS".into());
             lines.push("\t# identity/certs injected at runtime by guest agent".into());
@@ -70,6 +82,16 @@ pub fn generate_wpa_supplicant_conf(req: &WirelessConnectRequest) -> AgentResult
     if req.mlo_enabled {
         lines.push("\t# Multi-Link Operation (Wi-Fi 7 STA)".into());
         lines.push("\tmlo=1".into());
+    }
+
+    if req.fast_transition {
+        lines.push("\t# 802.11r Fast BSS Transition / seamless roam".into());
+        if let Some(domain) = &req.mobility_domain {
+            super::types::validate_mobility_domain(domain).map_err(AgentError::InvalidRf)?;
+            lines.push(format!("\t# mobility_domain={domain}"));
+        }
+        // Trigger roam when RSSI drops (wmediumd distance → weak signal).
+        lines.push("\tbgscan=\"simple:30:-70:300\"".into());
     }
 
     if let Some(band) = req.band_hint {
@@ -99,12 +121,33 @@ mod tests {
             bssid: None,
             mlo_enabled: true,
             band_hint: Some(WirelessBand::Band6),
+            fast_transition: false,
+            mobility_domain: None,
         };
         let conf = generate_wpa_supplicant_conf(&req).expect("conf");
         assert!(conf.contains("key_mgmt=SAE"));
         assert!(conf.contains("sae_pwe=2"));
         assert!(conf.contains("mlo=1"));
         assert!(conf.contains("ieee80211w=2"));
+    }
+
+    #[test]
+    fn generates_ft_sae_roam_client_profile() {
+        let req = WirelessConnectRequest {
+            interface: "wlan0".into(),
+            ssid: "Corp-WiFi7".into(),
+            security: WirelessSecurity::Wpa3Sae,
+            passphrase: Some("enterprise-pass".into()),
+            bssid: None,
+            mlo_enabled: false,
+            band_hint: Some(WirelessBand::Band5),
+            fast_transition: true,
+            mobility_domain: Some("a1b2".into()),
+        };
+        let conf = generate_wpa_supplicant_conf(&req).expect("ft");
+        assert!(conf.contains("key_mgmt=SAE FT-SAE"));
+        assert!(conf.contains("bgscan="));
+        assert!(conf.contains("mobility_domain=a1b2"));
     }
 
     #[test]
@@ -117,6 +160,8 @@ mod tests {
             bssid: None,
             mlo_enabled: false,
             band_hint: Some(WirelessBand::Band6),
+            fast_transition: false,
+            mobility_domain: None,
         };
         let err = generate_wpa_supplicant_conf(&req).expect_err("must fail");
         assert_eq!(err.code(), "forbidden_6ghz_security");

@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://netlab-pve.local/schemas/wlc.schema.json",
+  "title": "WlcControllerConfig",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["mobilityDomain", "wlans", "managedAps", "apGroups"],
+  "properties": {
+    "mobilityDomain": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{4}$",
+      "description": "Shared 802.11r mobility domain (4 hex digits) for all LAPs of this WLC"
+    },
+    "wlans": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/WlanProfile" }
+    },
+    "managedAps": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/ManagedApEntry" }
+    },
+    "apGroups": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/ApGroup" }
+    },
+    "radiusServer": { "type": ["string", "null"] },
+    "radiusSecret": { "type": ["string", "null"] }
+  },
+  "$defs": {
+    "WlanProfile": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "ssid",
+        "band",
+        "widthMhz",
+        "standard",
+        "security",
+        "mloEnabled",
+        "fastTransition",
+        "ftOverDs",
+        "enabled"
+      ],
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "ssid": { "type": "string" },
+        "vlanId": { "type": ["integer", "null"] },
+        "band": { "enum": ["band2_4", "band5", "band6"] },
+        "widthMhz": { "type": "integer" },
+        "standard": {
+          "enum": ["wifi4", "wifi5", "wifi6", "wifi6_e", "wifi7"]
+        },
+        "security": {
+          "enum": ["open", "wpa2_psk", "wpa3_sae", "wpa3_enterprise"]
+        },
+        "passphrase": { "type": ["string", "null"] },
+        "mloEnabled": { "type": "boolean" },
+        "mloLinks": { "type": "array" },
+        "fastTransition": { "type": "boolean" },
+        "ftOverDs": { "type": "boolean" },
+        "enabled": { "type": "boolean" }
+      }
+    },
+    "ManagedApEntry": {
+      "type": "object",
+      "required": [
+        "nodeId",
+        "name",
+        "apGroup",
+        "channel5",
+        "channel6",
+        "txPowerDbm",
+        "clientCount",
+        "status"
+      ],
+      "properties": {
+        "nodeId": { "type": "string" },
+        "name": { "type": "string" },
+        "managementIp": { "type": ["string", "null"] },
+        "apGroup": { "type": "string" },
+        "channel5": { "type": "integer" },
+        "channel6": { "type": "integer" },
+        "txPowerDbm": { "type": "number" },
+        "clientCount": { "type": "integer" },
+        "status": { "type": "string" }
+      }
+    },
+    "ApGroup": {
+      "type": "object",
+      "required": ["id", "name"],
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "wlanIds": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  }
+}

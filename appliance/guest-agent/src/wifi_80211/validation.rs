@@ -36,7 +36,11 @@ pub fn validate_channel(band: WirelessBand, channel: u16) -> AgentResult<()> {
     Ok(())
 }
 
-pub fn validate_width(band: WirelessBand, width_mhz: u16, standard: WirelessStandard) -> AgentResult<()> {
+pub fn validate_width(
+    band: WirelessBand,
+    width_mhz: u16,
+    standard: WirelessStandard,
+) -> AgentResult<()> {
     let allowed: &[u16] = match band {
         WirelessBand::Band2_4 => &[20, 40],
         WirelessBand::Band5 => &[20, 40, 80, 160],
@@ -202,6 +206,11 @@ mod tests {
             mlo_links: vec![],
             country_code: "IT".into(),
             tx_power_dbm: 20.0,
+            fast_transition: false,
+            mobility_domain: None,
+            ft_over_ds: true,
+            vlan_id: None,
+            nas_identifier: None,
         }
     }
 

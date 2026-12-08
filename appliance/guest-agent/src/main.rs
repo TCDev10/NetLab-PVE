@@ -1,7 +1,7 @@
 use std::env;
-use std::path::PathBuf;
 #[cfg(unix)]
 use std::path::Path;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use netlab_guest_agent::api::router;
@@ -59,17 +59,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // Host Windows/macOS CI: TCP localhost fallback. Alpine/OpenWrt musl
         // builds use the unix cfg path and bind /run/netlab/guest.sock.
         let fallback = "127.0.0.1:7080";
-        tracing::warn!(
-            "UDS non disponibile su questa piattaforma — fallback TCP {fallback}"
-        );
+        tracing::warn!("UDS non disponibile su questa piattaforma — fallback TCP {fallback}");
         return serve_tcp(app, fallback).await;
     }
 }
 
-async fn serve_tcp(
-    app: axum::Router,
-    bind: &str,
-) -> Result<(), Box<dyn std::error::Error>> {
+async fn serve_tcp(app: axum::Router, bind: &str) -> Result<(), Box<dyn std::error::Error>> {
     let addr: std::net::SocketAddr = bind.parse()?;
     tracing::info!("netlab-guest-agent in ascolto su tcp://{addr}");
     let listener = tokio::net::TcpListener::bind(addr).await?;

@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
@@ -76,12 +76,9 @@ fn write_bundle(
     let uci_path = runtime_dir.join("uci-wireless-netlab");
     host.write_file(&hostapd_path, &bundle.hostapd_conf)?;
     host.write_file(&uci_path, &bundle.uci_wireless)?;
-    Ok((
-        path_string(&hostapd_path),
-        path_string(&uci_path),
-    ))
+    Ok((path_string(&hostapd_path), path_string(&uci_path)))
 }
 
-fn path_string(path: &PathBuf) -> String {
+fn path_string(path: &Path) -> String {
     path.display().to_string()
 }

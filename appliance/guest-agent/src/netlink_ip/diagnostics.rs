@@ -30,7 +30,14 @@ pub fn run_diagnostic_command(
         }
         DiagnosticKind::Traceroute => (
             "traceroute",
-            vec!["-n".into(), "-w".into(), "2".into(), "-q".into(), "1".into(), target.into()],
+            vec![
+                "-n".into(),
+                "-w".into(),
+                "2".into(),
+                "-q".into(),
+                "1".into(),
+                target.into(),
+            ],
         ),
         DiagnosticKind::Nslookup => ("nslookup", vec![target.into()]),
     };
@@ -81,8 +88,7 @@ fn validate_diagnostic_target(target: &str) -> AgentResult<()> {
     if parse_ip_address(t).is_ok() {
         return Ok(());
     }
-    if t
-        .chars()
+    if t.chars()
         .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | '_'))
     {
         return Ok(());
@@ -99,7 +105,7 @@ mod tests {
     #[test]
     fn accepts_ip_and_hostname_targets() {
         assert!(validate_diagnostic_target("8.8.8.8").is_ok());
-        assert!(validate_diagnostic_target("example.com").is_ok());
+        assert!(validate_diagnostic_target("netlab.lab").is_ok());
         assert!(validate_diagnostic_target("2001:db8::1").is_ok());
     }
 

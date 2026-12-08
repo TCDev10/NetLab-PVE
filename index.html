@@ -1,12 +1,74 @@
 <!doctype html>
-<html lang="it">
+<html lang="it" data-theme="cpt">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/tauri.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>NetLab PVE</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        width: 100%;
+        height: 100%;
+        background: #0f1419;
+        color: #e8eef6;
+        font-family: "Segoe UI", "IBM Plex Sans", system-ui, sans-serif;
+      }
+      #boot-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 99999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 16px;
+        background: linear-gradient(160deg, #121820 0%, #0f1419 55%, #162033 100%);
+      }
+      #boot-splash[hidden] {
+        display: none !important;
+      }
+      #boot-splash .brand {
+        font-size: 28px;
+        font-weight: 650;
+        letter-spacing: 0.02em;
+      }
+      #boot-splash .msg {
+        color: #8b9bb0;
+        font-size: 13px;
+      }
+      #boot-splash .bar {
+        width: min(280px, 70vw);
+        height: 6px;
+        border-radius: 999px;
+        background: #243044;
+        overflow: hidden;
+      }
+      #boot-splash .bar > i {
+        display: block;
+        height: 100%;
+        width: 40%;
+        border-radius: inherit;
+        background: #3d8bfd;
+        animation: boot-indeterminate 1.1s ease-in-out infinite;
+      }
+      @keyframes boot-indeterminate {
+        0% {
+          transform: translateX(-120%);
+        }
+        100% {
+          transform: translateX(280%);
+        }
+      }
+    </style>
   </head>
   <body>
+    <div id="boot-splash" role="status" aria-live="polite">
+      <div class="brand">NetLab PVE</div>
+      <div class="bar" aria-hidden="true"><i></i></div>
+      <div class="msg">Caricamento interfaccia…</div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

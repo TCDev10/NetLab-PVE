@@ -22,6 +22,12 @@ pub enum AppError {
     #[error("Errore di serializzazione: {0}")]
     Serialization(String),
 
+    #[error("Errore hypervisor/engine: {0}")]
+    Engine(String),
+
+    #[error("Errore orchestratore: {0}")]
+    Orchestrator(String),
+
     #[error("{0}")]
     Message(String),
 }
@@ -61,6 +67,8 @@ impl AppError {
             Self::CorruptTopology(_) => "corrupt_topology",
             Self::Io(_) => "io_error",
             Self::Serialization(_) => "serialization_error",
+            Self::Engine(_) => "engine_error",
+            Self::Orchestrator(_) => "orchestrator_error",
             Self::Message(_) => "message",
         }
     }

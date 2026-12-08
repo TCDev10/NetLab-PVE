@@ -1,0 +1,69 @@
+version: "1.1"
+name: "05 - Data Center Moderno Spine-Leaf con VXLAN e BGP EVPN"
+metadata:
+  author: "NetLab PVE"
+  description: "Spine-leaf a 2 spine / 2 leaf con overlay VXLAN e controllo BGP EVPN."
+  tags: [vxlan, bgp, evpn, spine-leaf, datacenter]
+nodes:
+  - name: Spine-1
+    type: router
+    position: { x: 200, y: 80 }
+    interfaces:
+      - { name: eth0, media: ethernet, ipv4: "10.255.0.1/30" }
+      - { name: eth1, media: ethernet, ipv4: "10.255.0.5/30" }
+  - name: Spine-2
+    type: router
+    position: { x: 420, y: 80 }
+    interfaces:
+      - { name: eth0, media: ethernet, ipv4: "10.255.0.9/30" }
+      - { name: eth1, media: ethernet, ipv4: "10.255.0.13/30" }
+  - name: Leaf-1
+    type: router
+    position: { x: 200, y: 240 }
+    interfaces:
+      - { name: eth0, media: ethernet, ipv4: "10.255.0.2/30" }
+      - { name: eth1, media: ethernet, ipv4: "10.255.0.10/30" }
+      - { name: eth2, media: ethernet, ipv4: "10.1.1.1/24" }
+  - name: Leaf-2
+    type: router
+    position: { x: 420, y: 240 }
+    interfaces:
+      - { name: eth0, media: ethernet, ipv4: "10.255.0.6/30" }
+      - { name: eth1, media: ethernet, ipv4: "10.255.0.14/30" }
+      - { name: eth2, media: ethernet, ipv4: "10.2.2.1/24" }
+  - name: Host-A
+    type: host
+    position: { x: 120, y: 400 }
+    interfaces:
+      - { name: eth0, media: ethernet, ipv4: "10.1.1.10/24" }
+  - name: Host-B
+    type: host
+    position: { x: 500, y: 400 }
+    interfaces:
+      - { name: eth0, media: ethernet, ipv4: "10.2.2.10/24" }
+  - name: Border-Leaf
+    type: router
+    position: { x: 310, y: 240 }
+    interfaces:
+      - { name: eth0, media: ethernet, ipv4: "10.255.0.17/30" }
+      - { name: eth1, media: ethernet, ipv4: "203.0.113.10/30" }
+  - name: WAN-Cloud
+    type: cloud
+    position: { x: 310, y: 400 }
+    interfaces:
+      - { name: eth0, media: ethernet, ipv4: "203.0.113.9/30" }
+links:
+  - endpoints: ["Spine-1:eth0", "Leaf-1:eth0"]
+    type: wired
+  - endpoints: ["Spine-1:eth1", "Leaf-2:eth0"]
+    type: wired
+  - endpoints: ["Spine-2:eth0", "Leaf-1:eth1"]
+    type: wired
+  - endpoints: ["Spine-2:eth1", "Leaf-2:eth1"]
+    type: wired
+  - endpoints: ["Leaf-1:eth2", "Host-A:eth0"]
+    type: wired
+  - endpoints: ["Leaf-2:eth2", "Host-B:eth0"]
+    type: wired
+  - endpoints: ["Border-Leaf:eth1", "WAN-Cloud:eth0"]
+    type: wired

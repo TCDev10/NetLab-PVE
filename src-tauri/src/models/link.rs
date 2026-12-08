@@ -44,4 +44,7 @@ pub struct Link {
     pub link_type: LinkType,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub degradation: Option<LinkDegradation>,
+    /// Effective line rate after NIC auto-negotiation (Mbps).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub negotiated_speed_mbps: Option<u64>,
 }

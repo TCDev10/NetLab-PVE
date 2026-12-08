@@ -27,10 +27,7 @@ pub fn collect_radio_telemetry(
     Ok(telemetry)
 }
 
-pub fn collect_all_radios(
-    host: Arc<dyn WifiHost>,
-    interfaces: &[String],
-) -> Vec<RadioTelemetry> {
+pub fn collect_all_radios(host: Arc<dyn WifiHost>, interfaces: &[String]) -> Vec<RadioTelemetry> {
     interfaces
         .iter()
         .filter_map(|iface| collect_radio_telemetry(Arc::clone(&host), iface).ok())

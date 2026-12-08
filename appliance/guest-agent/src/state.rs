@@ -6,7 +6,9 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::RwLock;
 
 use crate::live_state::{collect_live_state, LiveGuestState};
-use crate::wifi_80211::{AccessPointConfig, RealWifiHost, WifiHost, WirelessConnectRequest};
+use crate::wifi_80211::{
+    collect_all_radios, AccessPointConfig, RealWifiHost, WifiHost, WirelessConnectRequest,
+};
 
 /// Metadata that may be retained across requests (not a substitute for GET /state).
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -27,12 +29,7 @@ pub struct AppState {
 }
 
 impl AppState {
-    pub fn new(
-        node_id: String,
-        role: String,
-        runtime_dir: PathBuf,
-        socket_path: PathBuf,
-    ) -> Self {
+    pub fn new(node_id: String, role: String, runtime_dir: PathBuf, socket_path: PathBuf) -> Self {
         Self {
             inner: RwLock::new(GuestAgentMeta {
                 node_id,
@@ -47,13 +44,29 @@ impl AppState {
         }
     }
 
-    /// Always reads addresses/routes/DNS/nft from the kernel — never a cache.
+    /// Always reads addresses/routes/DNS/nft/radio from the kernel — never a cache.
     pub async fn live_state(&self) -> crate::error::AgentResult<LiveGuestState> {
-        let (node_id, role) = {
+        let (node_id, role, ifaces) = {
             let guard = self.inner.read().await;
-            (guard.node_id.clone(), guard.role.clone())
+            (
+                guard.node_id.clone(),
+                guard.role.clone(),
+                guard.wireless_interfaces.clone(),
+            )
         };
-        collect_live_state(&node_id, &role)
+        let radios = collect_all_radios(Arc::clone(&self.host), &ifaces);
+        collect_live_state(&node_id, &role, radios)
+    }
+
+    pub async fn action_context(&self) -> ActionContext {
+        let runtime_dir = {
+            let guard = self.inner.read().await;
+            PathBuf::from(&guard.runtime_dir)
+        };
+        ActionContext {
+            host: Arc::clone(&self.host),
+            runtime_dir,
+        }
     }
 
     pub async fn track_iface(&self, iface: &str) {
@@ -62,5 +75,21 @@ impl AppState {
         set.insert(iface.to_string());
         guard.wireless_interfaces = set.into_iter().collect();
         guard.wireless_interfaces.sort();
+    }
+}
+
+/// Synchronous context for GuestAction dispatch (Wi-Fi needs host + runtime dir).
+#[derive(Clone)]
+pub struct ActionContext {
+    pub host: Arc<dyn WifiHost>,
+    pub runtime_dir: PathBuf,
+}
+
+impl ActionContext {
+    pub fn default_sync() -> Self {
+        Self {
+            host: Arc::new(RealWifiHost),
+            runtime_dir: PathBuf::from("/run/netlab"),
+        }
     }
 }

@@ -1,291 +1,281 @@
-import { useCallback, useEffect, useState } from "react";
-import { open, save } from "@tauri-apps/plugin-dialog";
+import { useCallback, useEffect, useRef, useState } from "react";
 
-import {
-  createEmptyTopology,
-  getEngineStatus,
-  loadTopologyFile,
-  saveTopologyFile,
-} from "./api/tauri";
-import type { EngineMode, EngineStatus, Topology } from "./types";
+import { checkSystemReadiness } from "./api/tauriClient";
+import { ActivityWizardModal } from "./components/activity/ActivityWizardModal";
+import { StudentActivityDrawer } from "./components/activity/StudentActivityDrawer";
+import { BootSplash } from "./components/BootSplash";
+import { DeviceCatalogSidebar } from "./components/DeviceCatalogSidebar";
+import { DeviceDrawer } from "./components/DeviceDrawer";
+import { LinkDegradationPopover } from "./components/LinkDegradationPopover";
+import { LogicalCanvas } from "./components/LogicalCanvas";
+import { FirstRunWizardModal } from "./components/onboarding/FirstRunWizardModal";
+import { PortSelectModal } from "./components/PortSelectModal";
+import { SettingsModal } from "./components/settings/SettingsModal";
+import { ComplexPduModal } from "./components/simulation/ComplexPduModal";
+import { InspectToolPopover } from "./components/simulation/InspectToolPopover";
+import { PduInformationModal } from "./components/simulation/PduInformationModal";
+import { ProtocolFilterModal } from "./components/simulation/ProtocolFilterModal";
+import { SimulationPanel } from "./components/simulation/SimulationPanel";
+import { StatusBar } from "./components/StatusBar";
+import { TopToolbar } from "./components/TopToolbar";
+import { useActivityStore } from "./store/useActivityStore";
+import { useIotStore } from "./store/useIotStore";
+import { useSettingsStore } from "./store/useSettingsStore";
+import { useSimulationStore } from "./store/useSimulationStore";
+import { useTopologyStore } from "./store/useTopologyStore";
 import "./styles/app.css";
 
-type UiMode = "realtime" | "simulation";
-type LoadState = "idle" | "loading";
+const BOOT_TIMEOUT_MS = 12_000;
 
-const ENGINE_STATE_LABELS: Record<EngineStatus["state"], string> = {
-  not_initialized: "Non inizializzato",
-  starting: "Avvio in corso",
-  ready: "Pronto",
-  running: "In esecuzione",
-  stopping: "Arresto in corso",
-  error: "Errore",
-};
-
-const MODE_LABELS: Record<EngineMode, string> = {
-  local: "Locale",
-  realtime: "Realtime",
-  simulation: "Simulation",
-};
-
-function statusDotClass(state: EngineStatus["state"]): string {
-  if (state === "error") return "error";
-  if (state === "ready" || state === "running") return "ok";
-  return "";
-}
+type BootPhase = "loading" | "blocked" | "ready" | "error";
 
 export default function App() {
-  const [status, setStatus] = useState<EngineStatus | null>(null);
-  const [topology, setTopology] = useState<Topology | null>(null);
-  const [uiMode, setUiMode] = useState<UiMode>("realtime");
-  const [loadState, setLoadState] = useState<LoadState>("idle");
-  const [error, setError] = useState<string | null>(null);
+  const hydrateEngine = useTopologyStore((s) => s.hydrateEngine);
+  const bindBackendEvents = useTopologyStore((s) => s.bindBackendEvents);
+  const newProject = useTopologyStore((s) => s.newProject);
+  const error = useTopologyStore((s) => s.error);
+  const setError = useTopologyStore((s) => s.setError);
+  const busy = useTopologyStore((s) => s.busy);
+  const simEnabled = useSimulationStore((s) => s.enabled);
+  const bindCaptureEvents = useSimulationStore((s) => s.bindCaptureEvents);
+  const bindIotEvents = useIotStore((s) => s.bindEvents);
+  const pollIot = useIotStore((s) => s.pollOnce);
+  const brokerNodeId = useIotStore((s) => s.brokerNodeId);
+  const hydrateActivity = useActivityStore((s) => s.hydrate);
+  const hydrateSettings = useSettingsStore((s) => s.hydrate);
+  const showSimulationTools = useSettingsStore((s) => s.showSimulationTools);
 
-  const refreshStatus = useCallback(async () => {
-    const next = await getEngineStatus();
-    setStatus(next);
+  const [bootPhase, setBootPhase] = useState<BootPhase>("loading");
+  const [bootProgress, setBootProgress] = useState(5);
+  const [bootLabel, setBootLabel] = useState("Avvio NetLab PVE…");
+  const [bootError, setBootError] = useState<string | null>(null);
+  const [bootToken, setBootToken] = useState(0);
+
+  const unsubsRef = useRef<Array<() => void>>([]);
+
+  const clearUnsubs = useCallback(() => {
+    for (const u of unsubsRef.current) {
+      try {
+        u();
+      } catch {
+        /* ignore */
+      }
+    }
+    unsubsRef.current = [];
   }, []);
+
+  const runBoot = useCallback(async () => {
+    clearUnsubs();
+    hydrateSettings();
+    setBootPhase("loading");
+    setBootError(null);
+    setBootProgress(8);
+    setBootLabel("Connessione al motore…");
+
+    let timedOut = false;
+    const timer = window.setTimeout(() => {
+      timedOut = true;
+      setBootPhase("error");
+      setBootError(
+        "Avvio troppo lento (timeout 12s). Verifica WebView2 e riprova.",
+      );
+    }, BOOT_TIMEOUT_MS);
+
+    try {
+      await hydrateEngine();
+      if (timedOut) return;
+      setBootProgress(30);
+      setBootLabel("Sessione attività…");
+
+      await hydrateActivity();
+      if (timedOut) return;
+      setBootProgress(55);
+      setBootLabel("Eventi backend…");
+
+      const unEngine = await bindBackendEvents();
+      const unCapture = await bindCaptureEvents();
+      const unIot = await bindIotEvents();
+      unsubsRef.current.push(unEngine, unCapture, unIot);
+      if (timedOut) return;
+      setBootProgress(75);
+      setBootLabel("Prontezza sistema…");
+
+      let shouldWizard = true;
+      try {
+        const readiness = await Promise.race([
+          checkSystemReadiness(),
+          new Promise<null>((resolve) => {
+            window.setTimeout(() => resolve(null), 8_000);
+          }),
+        ]);
+        if (readiness) {
+          shouldWizard = Boolean(readiness.shouldShowWizard);
+        }
+      } catch {
+        shouldWizard = true;
+      }
+      if (timedOut) return;
+      setBootProgress(90);
+
+      if (shouldWizard) {
+        window.clearTimeout(timer);
+        setBootLabel("Installazione dipendenze obbligatorie…");
+        setBootProgress(100);
+        setBootPhase("blocked");
+        return;
+      }
+
+      setBootLabel("Preparazione laboratorio…");
+      if (!useTopologyStore.getState().topology) {
+        await newProject("Nuovo laboratorio");
+      }
+      if (timedOut) return;
+
+      setBootProgress(100);
+      setBootLabel("Pronto");
+      setBootPhase("ready");
+    } catch (e) {
+      if (timedOut) return;
+      setBootPhase("error");
+      setBootError(
+        e instanceof Error ? e.message : "Avvio interfaccia fallito",
+      );
+    } finally {
+      window.clearTimeout(timer);
+    }
+  }, [
+    bindBackendEvents,
+    bindCaptureEvents,
+    bindIotEvents,
+    clearUnsubs,
+    hydrateActivity,
+    hydrateEngine,
+    hydrateSettings,
+    newProject,
+  ]);
 
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const next = await getEngineStatus();
-        if (!cancelled) {
-          setStatus(next);
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : "Impossibile leggere lo stato del motore",
-          );
-        }
-      }
-    })();
+    void runBoot();
     return () => {
-      cancelled = true;
+      clearUnsubs();
     };
-  }, []);
+  }, [bootToken, runBoot, clearUnsubs]);
 
-  const withIo = useCallback(async (action: () => Promise<void>) => {
-    setLoadState("loading");
-    setError(null);
+  const enterShellAfterDeps = useCallback(async () => {
+    setBootPhase("loading");
+    setBootLabel("Preparazione laboratorio…");
+    setBootProgress(92);
     try {
-      await action();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Operazione fallita");
-    } finally {
-      setLoadState("idle");
+      if (!useTopologyStore.getState().topology) {
+        await newProject("Nuovo laboratorio");
+      }
+      setBootProgress(100);
+      setBootPhase("ready");
+    } catch (e) {
+      setBootPhase("error");
+      setBootError(
+        e instanceof Error ? e.message : "Impossibile aprire il laboratorio",
+      );
     }
-  }, []);
+  }, [newProject]);
 
-  const handleNewProject = () =>
-    withIo(async () => {
-      const created = await createEmptyTopology("Nuovo laboratorio");
-      setTopology(created);
-      await refreshStatus();
-    });
+  useEffect(() => {
+    if (!brokerNodeId || bootPhase !== "ready") return;
+    const id = setInterval(() => void pollIot(), 2000);
+    return () => clearInterval(id);
+  }, [brokerNodeId, pollIot, bootPhase]);
 
-  const handleOpenProject = () =>
-    withIo(async () => {
-      const selected = await open({
-        multiple: false,
-        filters: [
-          {
-            name: "NetLab Topology",
-            extensions: ["netlab.json", "netlab.yaml", "netlab.yml", "json", "yaml", "yml"],
-          },
-        ],
-      });
-      if (selected === null) {
+  useEffect(() => {
+    if (bootPhase !== "ready") return;
+    const onKey = (ev: KeyboardEvent) => {
+      const target = ev.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (
+        tag === "input" ||
+        tag === "textarea" ||
+        tag === "select" ||
+        target?.isContentEditable
+      ) {
         return;
       }
-      const path = Array.isArray(selected) ? selected[0] : selected;
-      const loaded = await loadTopologyFile(path);
-      setTopology(loaded);
-      await refreshStatus();
-    });
-
-  const handleSaveProject = () =>
-    withIo(async () => {
-      if (!topology) {
-        setError("Nessun progetto aperto");
+      if (ev.key === "," && (ev.ctrlKey || ev.metaKey)) {
+        ev.preventDefault();
+        useSettingsStore.getState().openSettings();
         return;
       }
-
-      const existingPath = status?.projectPath;
-      let path = existingPath ?? null;
-
-      if (!path) {
-        path = await save({
-          defaultPath: `${topology.name}.netlab.json`,
-          filters: [
-            { name: "NetLab JSON", extensions: ["netlab.json"] },
-            { name: "NetLab YAML", extensions: ["netlab.yaml"] },
-          ],
-        });
+      const mod = ev.ctrlKey || ev.metaKey;
+      if (!mod) return;
+      const key = ev.key.toLowerCase();
+      if (key === "z" && !ev.shiftKey) {
+        ev.preventDefault();
+        void useTopologyStore.getState().undo();
+      } else if (key === "y" || (key === "z" && ev.shiftKey)) {
+        ev.preventDefault();
+        void useTopologyStore.getState().redo();
       }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [bootPhase]);
 
-      if (!path) {
-        return;
-      }
+  if (bootPhase === "blocked") {
+    return (
+      <FirstRunWizardModal open onReady={() => void enterShellAfterDeps()} />
+    );
+  }
 
-      const saved = await saveTopologyFile(path, topology);
-      setTopology(saved);
-      await refreshStatus();
-    });
-
-  const handleSaveAs = () =>
-    withIo(async () => {
-      if (!topology) {
-        setError("Nessun progetto aperto");
-        return;
-      }
-
-      const path = await save({
-        defaultPath: `${topology.name}.netlab.json`,
-        filters: [
-          { name: "NetLab JSON", extensions: ["netlab.json"] },
-          { name: "NetLab YAML", extensions: ["netlab.yaml"] },
-        ],
-      });
-
-      if (!path) {
-        return;
-      }
-
-      const saved = await saveTopologyFile(path, topology);
-      setTopology(saved);
-      await refreshStatus();
-    });
-
-  const projectOpen = topology !== null;
-  const nodeCount = status?.nodeCount ?? topology?.nodes.length ?? 0;
-  const linkCount = status?.linkCount ?? topology?.links.length ?? 0;
-  const engineState = status?.state ?? "not_initialized";
-  const engineMode = status?.mode ?? "local";
+  if (bootPhase !== "ready") {
+    return (
+      <BootSplash
+        progress={bootProgress}
+        label={bootLabel}
+        error={bootError}
+        onRetry={() => setBootToken((n) => n + 1)}
+      />
+    );
+  }
 
   return (
     <div className="app-shell">
-      <header className="toolbar">
-        <div className="toolbar-group">
-          <button type="button" onClick={handleNewProject} disabled={loadState === "loading"}>
-            File ▾ Nuovo
-          </button>
-          <button type="button" onClick={handleOpenProject} disabled={loadState === "loading"}>
-            Apri
-          </button>
-          <button
-            type="button"
-            onClick={handleSaveProject}
-            disabled={!projectOpen || loadState === "loading"}
-          >
-            Salva
-          </button>
-          <button
-            type="button"
-            onClick={handleSaveAs}
-            disabled={!projectOpen || loadState === "loading"}
-          >
-            Salva come…
-          </button>
-        </div>
-
-        <div className="toolbar-group">
-          <button type="button" disabled title="Disponibile nei prossimi prompt">
-            Modifica
-          </button>
-        </div>
-
-        <span className="mode-label">Modalità:</span>
-        <div className="mode-toggle" role="group" aria-label="Modalità laboratorio">
-          <button
-            type="button"
-            className={uiMode === "realtime" ? "active" : ""}
-            onClick={() => setUiMode("realtime")}
-          >
-            Realtime
-          </button>
-          <button
-            type="button"
-            className={uiMode === "simulation" ? "active" : ""}
-            onClick={() => setUiMode("simulation")}
-          >
-            Simulation
-          </button>
-        </div>
-
-        <div className="toolbar-spacer" />
-
-        <button
-          type="button"
-          className="primary"
-          disabled
-          title="L'avvio dell'hypervisor è previsto nei Prompt 2–5"
-        >
-          Avvia Motore
-        </button>
-      </header>
+      <TopToolbar />
 
       <div className="main-area">
-        <aside className="catalog">
-          <h2>Catalogo</h2>
-          <div className="catalog-empty">Vuoto — disponibile dal Prompt 6</div>
-        </aside>
+        <DeviceCatalogSidebar />
 
-        <section className="workspace" aria-label="Area di lavoro topologia">
+        <section className="workspace" aria-label="Workspace topologia">
           {error ? (
             <div className="banner" role="alert">
-              {error}
+              <span>{error}</span>
               <button type="button" onClick={() => setError(null)}>
                 Chiudi
               </button>
             </div>
           ) : null}
 
-          {loadState === "loading" ? (
-            <div className="workspace-loading">Operazione su file in corso…</div>
+          {busy ? (
+            <div className="workspace-loading">Operazione IPC in corso…</div>
           ) : null}
 
-          {!projectOpen ? (
-            <div className="workspace-empty">
-              <strong>Nessun progetto aperto</strong>
-              <span>Crea o apri un progetto per iniziare</span>
-            </div>
-          ) : (
-            <div className="workspace-project">
-              <h1>{topology.name}</h1>
-              <span>
-                {nodeCount} nodi · {linkCount} link · schema {topology.version}
-              </span>
-              <span>
-                Area canvas vuota — il disegno topologia arriverà nei prompt successivi
-              </span>
-            </div>
-          )}
+          <div
+            className={`workspace-canvas-row${simEnabled && showSimulationTools ? " with-sim" : ""}`}
+          >
+            <LogicalCanvas />
+            {showSimulationTools ? <SimulationPanel /> : null}
+          </div>
+          <LinkDegradationPopover />
+          <DeviceDrawer />
         </section>
       </div>
 
-      <footer className="status-bar">
-        <span className="status-pill">
-          <span className={`status-dot ${statusDotClass(engineState)}`} />
-          Stato Motore: {ENGINE_STATE_LABELS[engineState]}
-        </span>
-        <span className="sep">|</span>
-        <span>Nodi: {nodeCount}</span>
-        <span className="sep">|</span>
-        <span>Link: {linkCount}</span>
-        <span className="sep">|</span>
-        <span>Modalità: {MODE_LABELS[engineMode]}</span>
-        {status?.projectName ? (
-          <>
-            <span className="sep">|</span>
-            <span>Progetto: {status.projectName}</span>
-          </>
-        ) : null}
-      </footer>
+      <StatusBar />
+      <PortSelectModal />
+      <ComplexPduModal />
+      <ProtocolFilterModal />
+      <PduInformationModal />
+      <InspectToolPopover />
+      <ActivityWizardModal />
+      <StudentActivityDrawer />
+      <SettingsModal />
     </div>
   );
 }

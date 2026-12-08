@@ -1,0 +1,73 @@
+version: "1.1"
+name: "04 - Sicurezza Perimetrale: Firewall Zone WAN/LAN/DMZ, IPSec IKEv2 e Suricata"
+metadata:
+  author: "NetLab PVE"
+  description: "Firewall a zone WAN/LAN/DMZ, tunnel IPSec verso sede remota e IDS Suricata."
+  tags: [firewall, ipsec, suricata, dmz]
+nodes:
+  - name: FW-Edge
+    type: firewall
+    position: { x: 300, y: 200 }
+    interfaces:
+      - { name: eth0, media: ethernet, ipv4: "203.0.113.2/30" }
+      - { name: eth1, media: ethernet, ipv4: "10.10.10.1/24" }
+      - { name: eth2, media: ethernet, ipv4: "10.20.20.1/24" }
+  - name: ISP-Cloud
+    type: cloud
+    position: { x: 300, y: 40 }
+    interfaces:
+      - { name: eth0, media: ethernet, ipv4: "203.0.113.1/30" }
+      - { name: eth1, media: ethernet, ipv4: "198.51.100.1/30" }
+  - name: SW-LAN
+    type: switch
+    position: { x: 140, y: 340 }
+    interfaces:
+      - { name: Gi0/0, media: ethernet }
+      - { name: Gi0/1, media: ethernet }
+      - { name: Gi0/2, media: ethernet }
+  - name: SW-DMZ
+    type: switch
+    position: { x: 460, y: 340 }
+    interfaces:
+      - { name: Gi0/0, media: ethernet }
+      - { name: Gi0/1, media: ethernet }
+  - name: PC-LAN
+    type: host
+    position: { x: 60, y: 460 }
+    interfaces:
+      - { name: eth0, media: ethernet, ipv4: "10.10.10.10/24" }
+  - name: Web-DMZ
+    type: server
+    position: { x: 460, y: 460 }
+    interfaces:
+      - { name: eth0, media: ethernet, ipv4: "10.20.20.10/24" }
+    services:
+      - { type: http, name: http, enabled: true }
+  - name: R-Remote
+    type: router
+    position: { x: 520, y: 80 }
+    interfaces:
+      - { name: eth0, media: ethernet, ipv4: "198.51.100.2/30" }
+      - { name: eth1, media: ethernet, ipv4: "10.99.0.1/24" }
+  - name: IDS-Sensor
+    type: server
+    position: { x: 140, y: 80 }
+    interfaces:
+      - { name: eth0, media: ethernet, ipv4: "10.10.10.5/24" }
+    services:
+      - { type: custom, name: suricata-eve, enabled: true }
+links:
+  - endpoints: ["ISP-Cloud:eth0", "FW-Edge:eth0"]
+    type: wired
+  - endpoints: ["FW-Edge:eth1", "SW-LAN:Gi0/0"]
+    type: wired
+  - endpoints: ["FW-Edge:eth2", "SW-DMZ:Gi0/0"]
+    type: wired
+  - endpoints: ["PC-LAN:eth0", "SW-LAN:Gi0/1"]
+    type: wired
+  - endpoints: ["IDS-Sensor:eth0", "SW-LAN:Gi0/2"]
+    type: wired
+  - endpoints: ["Web-DMZ:eth0", "SW-DMZ:Gi0/1"]
+    type: wired
+  - endpoints: ["ISP-Cloud:eth1", "R-Remote:eth0"]
+    type: wired

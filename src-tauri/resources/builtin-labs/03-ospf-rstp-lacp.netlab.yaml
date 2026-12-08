@@ -1,0 +1,84 @@
+version: "1.1"
+name: "03 - Routing Dinamico OSPF Multi-Area e Ridondanza RSTP + EtherChannel"
+metadata:
+  author: "NetLab PVE"
+  description: "Tre router OSPF multi-area, doppio switch L2 con RSTP e LACP EtherChannel."
+  tags: [ospf, rstp, lacp, etherchannel]
+nodes:
+  - name: R-Area0
+    type: router
+    position: { x: 300, y: 80 }
+    interfaces:
+      - { name: eth0, media: ethernet, ipv4: "10.0.0.1/30" }
+      - { name: eth1, media: ethernet, ipv4: "10.0.0.5/30" }
+  - name: R-Area1
+    type: router
+    position: { x: 120, y: 220 }
+    interfaces:
+      - { name: eth0, media: ethernet, ipv4: "10.0.0.2/30" }
+      - { name: eth1, media: ethernet, ipv4: "192.168.1.1/24" }
+  - name: R-Area2
+    type: router
+    position: { x: 480, y: 220 }
+    interfaces:
+      - { name: eth0, media: ethernet, ipv4: "10.0.0.6/30" }
+      - { name: eth1, media: ethernet, ipv4: "192.168.2.1/24" }
+  - name: SW-Dist-A
+    type: switch
+    position: { x: 200, y: 360 }
+    interfaces:
+      - { name: Gi0/0, media: ethernet }
+      - { name: Gi0/1, media: ethernet }
+      - { name: Gi0/2, media: ethernet }
+      - { name: Gi0/3, media: ethernet }
+  - name: SW-Dist-B
+    type: switch
+    position: { x: 400, y: 360 }
+    interfaces:
+      - { name: Gi0/0, media: ethernet }
+      - { name: Gi0/1, media: ethernet }
+      - { name: Gi0/2, media: ethernet }
+      - { name: Gi0/3, media: ethernet }
+  - name: PC-A
+    type: host
+    position: { x: 120, y: 480 }
+    interfaces:
+      - { name: eth0, media: ethernet, ipv4: "192.168.1.10/24" }
+  - name: PC-B
+    type: host
+    position: { x: 480, y: 480 }
+    interfaces:
+      - { name: eth0, media: ethernet, ipv4: "192.168.2.10/24" }
+  - name: SW-Access
+    type: switch
+    position: { x: 300, y: 480 }
+    interfaces:
+      - { name: Gi0/0, media: ethernet }
+      - { name: Gi0/1, media: ethernet }
+  - name: Server-Log
+    type: server
+    position: { x: 300, y: 220 }
+    interfaces:
+      - { name: eth0, media: ethernet, ipv4: "10.0.0.9/24" }
+    services:
+      - { type: syslog, name: syslog, enabled: true }
+links:
+  - endpoints: ["R-Area0:eth0", "R-Area1:eth0"]
+    type: wired
+  - endpoints: ["R-Area0:eth1", "R-Area2:eth0"]
+    type: wired
+  - endpoints: ["R-Area1:eth1", "SW-Dist-A:Gi0/0"]
+    type: wired
+  - endpoints: ["R-Area2:eth1", "SW-Dist-B:Gi0/0"]
+    type: wired
+  - endpoints: ["SW-Dist-A:Gi0/1", "SW-Dist-B:Gi0/1"]
+    type: wired
+    degradation: { latency_ms: 1, jitter_ms: 0, packet_loss_percent: 0, bandwidth_mbps: 10000 }
+  - endpoints: ["SW-Dist-A:Gi0/2", "SW-Dist-B:Gi0/2"]
+    type: wired
+  - endpoints: ["PC-A:eth0", "SW-Access:Gi0/0"]
+    type: wired
+  - endpoints: ["SW-Access:Gi0/1", "SW-Dist-A:Gi0/3"]
+    type: wired
+  - endpoints: ["PC-B:eth0", "SW-Dist-B:Gi0/3"]
+    type: wired

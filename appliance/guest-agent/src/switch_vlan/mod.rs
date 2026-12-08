@@ -109,7 +109,10 @@ pub fn switchport_cli_plan(cfg: &SwitchportConfig) -> AgentResult<Vec<String>> {
     validate_vlan_id(cfg.vlan_id)?;
 
     let mut cmds = vec![
-        format_cli_command("ip", &["link", "set", "dev", &cfg.interface, "master", &cfg.bridge]),
+        format_cli_command(
+            "ip",
+            &["link", "set", "dev", &cfg.interface, "master", &cfg.bridge],
+        ),
         format_cli_command(
             "bridge",
             &["vlan", "del", "dev", &cfg.interface, "vid", "1"],
@@ -195,7 +198,10 @@ pub fn configure_switchport(cfg: &SwitchportConfig) -> AgentResult<GuestActionRe
         return Err(AgentError::Command(master.stderr));
     }
 
-    let _ = run_argv("bridge", &["vlan", "del", "dev", &cfg.interface, "vid", "1"]);
+    let _ = run_argv(
+        "bridge",
+        &["vlan", "del", "dev", &cfg.interface, "vid", "1"],
+    );
     executed.push(format_cli_command(
         "bridge",
         &["vlan", "del", "dev", &cfg.interface, "vid", "1"],
@@ -255,15 +261,7 @@ pub fn configure_switchport(cfg: &SwitchportConfig) -> AgentResult<GuestActionRe
                 let v = vid.to_string();
                 let add = run_argv(
                     "bridge",
-                    &[
-                        "vlan",
-                        "add",
-                        "dev",
-                        &cfg.interface,
-                        "vid",
-                        &v,
-                        "tagged",
-                    ],
+                    &["vlan", "add", "dev", &cfg.interface, "vid", &v, "tagged"],
                 )?;
                 executed.push(add.cli.clone());
                 if !add.success {
@@ -339,15 +337,7 @@ pub fn configure_svi(cfg: &SviConfig) -> AgentResult<GuestActionResult> {
     let vid = cfg.vlan_id.to_string();
     let br_vlan = run_argv(
         "bridge",
-        &[
-            "vlan",
-            "add",
-            "dev",
-            &cfg.bridge,
-            "vid",
-            &vid,
-            "self",
-        ],
+        &["vlan", "add", "dev", &cfg.bridge, "vid", &vid, "self"],
     )?;
     commands.push(br_vlan.cli);
 
@@ -458,6 +448,8 @@ mod tests {
         };
         let plan = switchport_cli_plan(&cfg).unwrap();
         assert!(plan.iter().any(|c| c.contains("vid 100 pvid untagged")));
-        assert!(!plan.iter().any(|c| c.contains("tagged")));
+        assert!(!plan
+            .iter()
+            .any(|c| c.contains(" vid ") && c.ends_with(" tagged")));
     }
 }

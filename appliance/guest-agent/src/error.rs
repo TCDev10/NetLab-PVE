@@ -40,6 +40,12 @@ impl From<std::io::Error> for AgentError {
     }
 }
 
+impl From<serde_json::Error> for AgentError {
+    fn from(value: serde_json::Error) -> Self {
+        Self::InvalidArgument(value.to_string())
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ErrorBody {

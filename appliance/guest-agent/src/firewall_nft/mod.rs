@@ -235,7 +235,9 @@ fn validate_rule(rule: &FirewallRule) -> AgentResult<()> {
 
 fn validate_comment(comment: &str) -> AgentResult<()> {
     if comment.len() > 128
-        || comment.chars().any(|c| matches!(c, '"' | '\n' | '\r' | ';' | '`'))
+        || comment
+            .chars()
+            .any(|c| matches!(c, '"' | '\n' | '\r' | ';' | '`'))
     {
         return Err(AgentError::InvalidArgument(
             "commento firewall non valido".into(),
@@ -264,10 +266,7 @@ pub fn apply_host_firewall_rules(
     }
 
     // Apply via `nft -f -` using a temp file to avoid shell interpolation.
-    let tmp = std::env::temp_dir().join(format!(
-        "netlab-nft-{}.conf",
-        std::process::id()
-    ));
+    let tmp = std::env::temp_dir().join(format!("netlab-nft-{}.conf", std::process::id()));
     std::fs::write(&tmp, &ruleset)?;
     let tmp_str = tmp.display().to_string();
     let apply = run_argv("nft", &["-f", &tmp_str])?;

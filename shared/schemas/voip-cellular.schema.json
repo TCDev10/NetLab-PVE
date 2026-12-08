@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://netlab-pve.local/schemas/voip-cellular.schema.json",
+  "title": "VoIPAndCellularProfiles",
+  "$defs": {
+    "IpPhoneProfile": {
+      "type": "object",
+      "required": ["extension", "voiceVlan", "dataVlan", "registered", "callState"],
+      "properties": {
+        "extension": { "type": "string" },
+        "displayName": { "type": ["string", "null"] },
+        "pbxNodeId": { "type": ["string", "null"] },
+        "pbxAddress": { "type": ["string", "null"] },
+        "voiceVlan": { "type": "integer" },
+        "dataVlan": { "type": "integer" },
+        "registered": { "type": "boolean" },
+        "callState": { "type": "string" },
+        "peerExtension": { "type": ["string", "null"] }
+      }
+    },
+    "CellTowerProfile": {
+      "type": "object",
+      "required": ["technology", "coverageRadiusM", "earfcn", "txPowerDbm"],
+      "properties": {
+        "technology": { "enum": ["lte", "nr5g"] },
+        "coverageRadiusM": { "type": "number" },
+        "centralOfficeId": { "type": ["string", "null"] },
+        "earfcn": { "type": "integer" },
+        "txPowerDbm": { "type": "number" }
+      }
+    },
+    "CentralOfficeProfile": {
+      "type": "object",
+      "required": ["ipPoolCidr", "apnList"],
+      "properties": {
+        "ipPoolCidr": { "type": "string" },
+        "apnList": { "type": "array", "items": { "type": "string" } },
+        "wanGateway": { "type": ["string", "null"] }
+      }
+    }
+  }
+}

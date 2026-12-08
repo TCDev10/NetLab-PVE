@@ -69,35 +69,12 @@ mkdir -p "${ROOTFS}" "${STAGING}" \
 # Cross-compile netlab-guest-agent for the target arch (best-effort on host).
 # ---------------------------------------------------------------------------
 build_guest_agent() {
-  log "Compilazione netlab-guest-agent per ${ARCH}"
-  local target_triple
-  case "${ARCH}" in
-    x86_64) target_triple="x86_64-unknown-linux-musl" ;;
-    aarch64) target_triple="aarch64-unknown-linux-musl" ;;
-  esac
-
-  if command -v cargo >/dev/null 2>&1; then
-    (
-      cd "${REPO_ROOT}"
-      if rustup target list --installed 2>/dev/null | grep -qx "${target_triple}"; then
-        cargo build -p netlab-guest-agent --release --target "${target_triple}"
-        cp -f "target/${target_triple}/release/netlab-guest-agent" "${ROOTFS}/usr/sbin/netlab-guest-agent"
-      else
-        log "Target ${target_triple} non installato — build host release come placeholder CI"
-        cargo build -p netlab-guest-agent --release
-        local host_bin
-        host_bin="$(ls -1 target/release/netlab-guest-agent target/*/release/netlab-guest-agent 2>/dev/null | head -n1 || true)"
-        if [[ -n "${host_bin}" && -f "${host_bin}" ]]; then
-          cp -f "${host_bin}" "${ROOTFS}/usr/sbin/netlab-guest-agent"
-        else
-          die "binario netlab-guest-agent non trovato dopo cargo build"
-        fi
-      fi
-    )
-  else
-    die "cargo non disponibile — necessario per integrare netlab-guest-agent"
-  fi
-  chmod 0755 "${ROOTFS}/usr/sbin/netlab-guest-agent"
+  log "Compilazione netlab-guest-agent (musl) per ${ARCH}"
+  local helper="${REPO_ROOT}/appliance/scripts/build-musl-agent.sh"
+  [[ -f "${helper}" ]] || die "helper musl assente: ${helper}"
+  chmod +x "${helper}" 2>/dev/null || true
+  bash "${helper}" "netlab-guest-agent" "netlab-guest-agent" "${ARCH}" \
+    "${ROOTFS}/usr/sbin/netlab-guest-agent"
 }
 
 # ---------------------------------------------------------------------------

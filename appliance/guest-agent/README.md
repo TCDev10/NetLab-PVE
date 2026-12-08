@@ -12,8 +12,13 @@ Micro-agente statico (`musl`) eseguito dentro i container LXC Alpine / OpenWrt.
 | Metodo | Path | Descrizione |
 |---|---|---|
 | GET | `/health` | Healthcheck |
-| GET | `/state` | Stato **live** da kernel (`ip -j`, `resolv.conf`, `nft`) — mai cache |
-| POST | `/actions` | Applica una `GuestAction` → `GuestActionResult` |
+| GET | `/state` | Stato **live** (`ip -j`, DNS, nft, FRR) + telemetria `radios[]` da `iw link` |
+| GET | `/tables` | ARP, MAC, routing, NAT, OSPF neighbors, BGP summary |
+| POST | `/actions` | GuestAction (IP/FRR/VLAN/Wi-Fi) → `GuestActionResult` |
+| POST | `/wireless/ap` | ConfigureAccessPoint (hostapd EHT/MLO) |
+| GET | `/wireless/scan/{iface}` | Scan SSID JSON |
+| POST | `/wireless/connect` | wpa_supplicant SAE/MLO |
+| POST | `/wireless/disconnect/{iface}` | Disconnect STA |
 
 ## Azioni IP / firewall
 

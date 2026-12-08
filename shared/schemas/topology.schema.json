@@ -126,7 +126,8 @@
             "access_point",
             "server",
             "firewall",
-            "cloud"
+            "cloud",
+            "wlc"
           ]
         },
         "position": { "$ref": "#/$defs/Position" },
@@ -140,6 +141,9 @@
         },
         "wireless": {
           "anyOf": [{ "$ref": "#/$defs/WirelessParams" }, { "type": "null" }]
+        },
+        "wlc": {
+          "anyOf": [{ "$ref": "wlc.schema.json" }, { "type": "object" }, { "type": "null" }]
         }
       }
     },
@@ -178,7 +182,8 @@
         "linkType": { "enum": ["wired", "wireless"] },
         "degradation": {
           "anyOf": [{ "$ref": "#/$defs/LinkDegradation" }, { "type": "null" }]
-        }
+        },
+        "negotiatedSpeedMbps": { "type": ["integer", "null"], "minimum": 0 }
       }
     },
     "GradingRule": {

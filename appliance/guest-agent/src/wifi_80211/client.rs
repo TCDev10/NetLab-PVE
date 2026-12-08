@@ -30,9 +30,9 @@ pub fn scan_wireless_networks(
 
     // Trigger a scan then dump cached results (works with mac80211_hwsim and real radios).
     let _ = host.run_iw(&["dev", interface, "scan", "trigger"]);
-    let output = host.run_iw(&["dev", interface, "scan", "dump"]).or_else(|_| {
-        host.run_iw(&["dev", interface, "scan"])
-    })?;
+    let output = host
+        .run_iw(&["dev", interface, "scan", "dump"])
+        .or_else(|_| host.run_iw(&["dev", interface, "scan"]))?;
 
     parse_iw_scan(&output)
 }
@@ -75,10 +75,7 @@ pub fn connect_wireless(
     })
 }
 
-pub fn disconnect_wireless(
-    host: Arc<dyn WifiHost>,
-    interface: &str,
-) -> AgentResult<()> {
+pub fn disconnect_wireless(host: Arc<dyn WifiHost>, interface: &str) -> AgentResult<()> {
     if !host.interface_exists(interface) {
         return Err(AgentError::RadioPending(interface.to_string()));
     }

@@ -48,7 +48,9 @@ impl TopologyFormat {
 /// Suggested filename for a topology document (used by UI save dialogs / tests).
 #[allow(dead_code)]
 pub fn suggested_filename(name: &str, format: TopologyFormat) -> String {
-    let stem = name.trim().replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], "_");
+    let stem = name
+        .trim()
+        .replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], "_");
     let stem = if stem.is_empty() {
         "laboratorio".to_string()
     } else {
@@ -60,8 +62,9 @@ pub fn suggested_filename(name: &str, format: TopologyFormat) -> String {
 /// Serialize a topology to bytes for the given format.
 pub fn serialize_topology(topology: &Topology, format: TopologyFormat) -> AppResult<Vec<u8>> {
     match format {
-        TopologyFormat::Json => serde_json::to_vec_pretty(topology)
-            .map_err(|e| AppError::Serialization(e.to_string())),
+        TopologyFormat::Json => {
+            serde_json::to_vec_pretty(topology).map_err(|e| AppError::Serialization(e.to_string()))
+        }
         TopologyFormat::Yaml => serde_yaml::to_string(topology)
             .map(|s| s.into_bytes())
             .map_err(|e| AppError::Serialization(e.to_string())),
@@ -101,11 +104,7 @@ pub fn atomic_write(path: &Path, data: &[u8]) -> AppResult<()> {
         .ok_or_else(|| AppError::InvalidPath(path.display().to_string()))?;
 
     let parent = path.parent().unwrap_or_else(|| Path::new("."));
-    let temp_path: PathBuf = parent.join(format!(
-        ".{}.{}.tmp",
-        file_name,
-        std::process::id()
-    ));
+    let temp_path: PathBuf = parent.join(format!(".{}.{}.tmp", file_name, std::process::id()));
 
     {
         let mut file = File::create(&temp_path)?;
@@ -148,6 +147,12 @@ pub fn load_topology(path: &Path) -> AppResult<Topology> {
     let bytes = fs::read(path)?;
     deserialize_topology(&bytes, format)
 }
+
+pub mod builtin_labs;
+pub mod yaml_iac;
+
+pub use builtin_labs::{list_builtin_labs, load_builtin_lab, BuiltinLabInfo};
+pub use yaml_iac::{export_yaml_iac, import_yaml_iac, serialize_yaml_iac};
 
 #[cfg(test)]
 mod tests {
@@ -203,6 +208,15 @@ mod tests {
                 tx_power_dbm: 20.0,
                 security: WirelessSecurity::Wpa3Sae,
             }),
+            physical: None,
+            attributes: None,
+            iot: None,
+            ftth: None,
+            multiuser: None,
+            wlc: None,
+            ip_phone: None,
+            cell_tower: None,
+            central_office: None,
         };
 
         let host = Node {
@@ -246,6 +260,15 @@ mod tests {
                 tx_power_dbm: 15.0,
                 security: WirelessSecurity::Wpa3Sae,
             }),
+            physical: None,
+            attributes: None,
+            iot: None,
+            ftth: None,
+            multiuser: None,
+            wlc: None,
+            ip_phone: None,
+            cell_tower: None,
+            central_office: None,
         };
 
         let switch = Node {
@@ -259,6 +282,15 @@ mod tests {
             ],
             services: Vec::new(),
             wireless: None,
+            physical: None,
+            attributes: None,
+            iot: None,
+            ftth: None,
+            multiuser: None,
+            wlc: None,
+            ip_phone: None,
+            cell_tower: None,
+            central_office: None,
         };
 
         topology.nodes = vec![ap, host, switch];
@@ -277,6 +309,7 @@ mod tests {
                     bandwidth_mbps: Some(1000.0),
                     corruption_percent: 0.0,
                 }),
+                negotiated_speed_mbps: Some(1000),
             },
             Link {
                 id: "link-wifi-1".into(),
@@ -292,6 +325,7 @@ mod tests {
                     bandwidth_mbps: Some(2400.0),
                     corruption_percent: 0.01,
                 }),
+                negotiated_speed_mbps: Some(2400),
             },
         ];
 
@@ -366,8 +400,8 @@ mod tests {
 
     #[test]
     fn corrupt_json_returns_structured_error() {
-        let err = deserialize_topology(b"{ not valid", TopologyFormat::Json)
-            .expect_err("must fail");
+        let err =
+            deserialize_topology(b"{ not valid", TopologyFormat::Json).expect_err("must fail");
         assert_eq!(err.code(), "corrupt_topology");
     }
 

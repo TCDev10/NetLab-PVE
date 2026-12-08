@@ -100,6 +100,166 @@ pub struct VxlanEvpnConfig {
     pub advertise_all_vni: Option<bool>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EvpnVniKind {
+    L2Vni,
+    L3Vni,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EvpnVlanVniMap {
+    pub vlan: u16,
+    pub vni: u32,
+    #[serde(default = "default_l2")]
+    pub kind: EvpnVniKind,
+}
+
+fn default_l2() -> EvpnVniKind {
+    EvpnVniKind::L2Vni
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EvpnUnderlay {
+    Ospf,
+    Bgp,
+}
+
+/// Multi-step Spine-Leaf VXLAN / BGP EVPN wizard payload.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EvpnWizardConfig {
+    /// VTEP loopback IP (e.g. 10.255.0.1/32).
+    pub vtep_loopback: String,
+    pub local_as: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub router_id: Option<String>,
+    pub spine_neighbor: String,
+    #[serde(default)]
+    pub spine_remote_as: Option<u32>,
+    #[serde(default = "default_underlay")]
+    pub underlay: EvpnUnderlay,
+    #[serde(default)]
+    pub underlay_network: Option<String>,
+    pub mappings: Vec<EvpnVlanVniMap>,
+    #[serde(default = "default_bridge")]
+    pub bridge: String,
+}
+
+fn default_underlay() -> EvpnUnderlay {
+    EvpnUnderlay::Ospf
+}
+fn default_bridge() -> String {
+    "br-evpn".into()
+}
+
+/// Full vtysh script for underlay + VTEP + VLAN↔VNI EVPN mappings.
+pub fn generate_evpn_wizard_config(cfg: &EvpnWizardConfig) -> AgentResult<Vec<String>> {
+    validate_bgp_asn(cfg.local_as)?;
+    let spine_as = cfg.spine_remote_as.unwrap_or(cfg.local_as);
+    validate_bgp_asn(spine_as)?;
+    for m in &cfg.mappings {
+        validate_vxlan_vni(m.vni)?;
+    }
+
+    let mut lines = Vec::new();
+    ensure_configure_terminal(&mut lines);
+
+    // Step 1 — Underlay
+    match cfg.underlay {
+        EvpnUnderlay::Ospf => {
+            lines.push("router ospf".into());
+            if let Some(rid) = &cfg.router_id {
+                validate_router_id(rid)?;
+                lines.push(format!(" ospf router-id {rid}"));
+            }
+            if let Some(net) = &cfg.underlay_network {
+                let cidr = CidrAddress::parse(net)?;
+                lines.push(format!(" network {} area 0.0.0.0", cidr.as_canonical()));
+            }
+            lines.push("exit".into());
+        }
+        EvpnUnderlay::Bgp => {
+            lines.push(format!("router bgp {}", cfg.local_as));
+            if let Some(rid) = &cfg.router_id {
+                validate_router_id(rid)?;
+                lines.push(format!(" bgp router-id {rid}"));
+            }
+            lines.push(format!(
+                " neighbor {} remote-as {spine_as}",
+                cfg.spine_neighbor
+            ));
+            lines.push(" address-family ipv4 unicast".into());
+            lines.push(format!("  neighbor {} activate", cfg.spine_neighbor));
+            if let Some(net) = &cfg.underlay_network {
+                lines.push(format!("  network {net}"));
+            }
+            lines.push(" exit-address-family".into());
+            lines.push("exit".into());
+        }
+    }
+
+    // Step 2 — VTEP loopback
+    let lo = cfg.vtep_loopback.trim();
+    lines.push("interface lo".into());
+    if lo.contains('/') {
+        lines.push(format!(" ip address {lo}"));
+    } else {
+        lines.push(format!(" ip address {lo}/32"));
+    }
+    lines.push("exit".into());
+
+    // Step 3 — VLAN ↔ VNI + BGP EVPN
+    for m in &cfg.mappings {
+        let iface = format!("vxlan{}", m.vni);
+        lines.push(format!("interface {iface}"));
+        lines.push(format!(" vxlan id {}", m.vni));
+        lines.push(format!(
+            " vxlan local-tunnelip {}",
+            lo.split('/').next().unwrap_or(lo)
+        ));
+        match m.kind {
+            EvpnVniKind::L2Vni => {
+                lines.push(format!(" ! vlan {} <-> VNI {} (L2VNI)", m.vlan, m.vni));
+            }
+            EvpnVniKind::L3Vni => {
+                lines.push(format!(" ! vlan {} <-> VNI {} (L3VNI)", m.vlan, m.vni));
+            }
+        }
+        lines.push("exit".into());
+        lines.push(format!(
+            "! bridge vlan add vid {} dev {} / bridge link set {} master {}",
+            m.vlan, iface, iface, cfg.bridge
+        ));
+    }
+
+    lines.push(format!("router bgp {}", cfg.local_as));
+    if let Some(rid) = &cfg.router_id {
+        lines.push(format!(" bgp router-id {rid}"));
+    }
+    lines.push(" no bgp ebgp-requires-policy".into());
+    lines.push(format!(
+        " neighbor {} remote-as {spine_as}",
+        cfg.spine_neighbor
+    ));
+    lines.push(format!(" neighbor {} update-source lo", cfg.spine_neighbor));
+    lines.push(" address-family l2vpn evpn".into());
+    lines.push("  advertise-all-vni".into());
+    lines.push(format!("  neighbor {} activate", cfg.spine_neighbor));
+    for m in &cfg.mappings {
+        lines.push(format!("  vni {}", m.vni));
+    }
+    lines.push(" exit-address-family".into());
+    lines.push("exit".into());
+    end_write(&mut lines);
+
+    // Verification hint (not applied as config).
+    lines.push("! verify: show bgp l2vpn evpn".into());
+    Ok(lines)
+}
+
 fn ensure_configure_terminal(lines: &mut Vec<String>) {
     lines.push("configure terminal".into());
 }
@@ -114,11 +274,7 @@ pub fn generate_static_routes(routes: &[FrrStaticRoute]) -> AgentResult<Vec<Stri
     ensure_configure_terminal(&mut lines);
     for r in routes {
         let net = CidrAddress::parse(&r.network)?;
-        let mut cmd = format!(
-            "ip route {} {}",
-            net.as_canonical(),
-            r.next_hop.trim()
-        );
+        let mut cmd = format!("ip route {} {}", net.as_canonical(), r.next_hop.trim());
         if let Some(d) = r.distance {
             cmd.push(' ');
             cmd.push_str(&d.to_string());
@@ -155,10 +311,7 @@ pub fn generate_ospf_config(cfg: &OspfConfig) -> AgentResult<Vec<String>> {
     for net in &cfg.networks {
         let cidr = CidrAddress::parse(&net.network)?;
         let area = validate_ospf_area_id(&net.area)?;
-        lines.push(format!(
-            " network {} area {area}",
-            cidr.as_canonical()
-        ));
+        lines.push(format!(" network {} area {area}", cidr.as_canonical()));
     }
     for iface in &cfg.passive_interfaces {
         lines.push(format!(" passive-interface {iface}"));
@@ -345,6 +498,41 @@ mod tests {
         assert!(text.contains("advertise-all-vni"));
         assert!(text.contains("neighbor 192.0.2.2 activate"));
         assert!(text.contains("vni 10010"));
+    }
+
+    #[test]
+    fn evpn_wizard_generates_underlay_vtep_and_af() {
+        let cfg = EvpnWizardConfig {
+            vtep_loopback: "10.255.0.1/32".into(),
+            local_as: 65001,
+            router_id: Some("10.255.0.1".into()),
+            spine_neighbor: "10.255.0.254".into(),
+            spine_remote_as: Some(65001),
+            underlay: EvpnUnderlay::Ospf,
+            underlay_network: Some("10.0.0.0/24".into()),
+            mappings: vec![
+                EvpnVlanVniMap {
+                    vlan: 10,
+                    vni: 10010,
+                    kind: EvpnVniKind::L2Vni,
+                },
+                EvpnVlanVniMap {
+                    vlan: 20,
+                    vni: 10020,
+                    kind: EvpnVniKind::L2Vni,
+                },
+            ],
+            bridge: "br-evpn".into(),
+        };
+        let lines = generate_evpn_wizard_config(&cfg).unwrap();
+        let text = lines.join("\n");
+        assert!(text.contains("router ospf"));
+        assert!(text.contains("interface lo"));
+        assert!(text.contains("ip address 10.255.0.1/32"));
+        assert!(text.contains("vxlan id 10010"));
+        assert!(text.contains("address-family l2vpn evpn"));
+        assert!(text.contains("advertise-all-vni"));
+        assert!(text.contains("show bgp l2vpn evpn"));
     }
 
     #[test]

@@ -56,10 +56,7 @@ pub fn configure_ipv4_static(
         return Err(AgentError::Command(flush.stderr));
     }
 
-    let add = run_argv(
-        "ip",
-        &["addr", "add", &canonical, "dev", interface],
-    )?;
+    let add = run_argv("ip", &["addr", "add", &canonical, "dev", interface])?;
     commands.push(add.cli.clone());
     if !add.success {
         return Err(AgentError::Command(format!(
@@ -85,7 +82,9 @@ pub fn configure_ipv4_static(
         let gw_s = gw_ip.to_string();
         let route = run_argv(
             "ip",
-            &["route", "replace", "default", "via", &gw_s, "dev", interface],
+            &[
+                "route", "replace", "default", "via", &gw_s, "dev", interface,
+            ],
         )?;
         commands.push(route.cli.clone());
         if !route.success {
@@ -115,10 +114,7 @@ pub fn configure_ipv4_dhcp(interface: &str) -> AgentResult<GuestActionResult> {
     }
 
     // Prefer busybox udhcpc (Alpine default), fall back to ISC dhclient.
-    let udhcpc = run_argv_allow_failure(
-        "udhcpc",
-        &["-i", interface, "-n", "-q", "-t", "3"],
-    )?;
+    let udhcpc = run_argv_allow_failure("udhcpc", &["-i", interface, "-n", "-q", "-t", "3"])?;
     commands.push(udhcpc.cli.clone());
     if udhcpc.success {
         return Ok(GuestActionResult::ok(
@@ -190,14 +186,7 @@ pub fn configure_ipv6_static(
         let route = run_argv(
             "ip",
             &[
-                "-6",
-                "route",
-                "replace",
-                "default",
-                "via",
-                &gw_s,
-                "dev",
-                interface,
+                "-6", "route", "replace", "default", "via", &gw_s, "dev", interface,
             ],
         )?;
         commands.push(route.cli.clone());
@@ -329,6 +318,45 @@ pub fn delete_static_route(spec: &StaticRouteSpec) -> AgentResult<GuestActionRes
     ))
 }
 
+/// Set system hostname (`hostnamectl` preferred, `/etc/hostname` fallback).
+pub fn set_hostname(hostname: &str) -> AgentResult<GuestActionResult> {
+    let hostname = hostname.trim();
+    if hostname.is_empty() || hostname.len() > 63 {
+        return Err(AgentError::InvalidArgument(
+            "hostname non valido (1–63 caratteri)".into(),
+        ));
+    }
+    if !hostname
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.')
+        || hostname.starts_with('-')
+        || hostname.ends_with('-')
+    {
+        return Err(AgentError::InvalidArgument(format!(
+            "hostname '{hostname}' contiene caratteri non ammessi"
+        )));
+    }
+
+    let mut commands = Vec::new();
+    let ctl = run_argv_allow_failure("hostnamectl", &["set-hostname", hostname])?;
+    commands.push(ctl.cli.clone());
+    if !ctl.success {
+        std::fs::write("/etc/hostname", format!("{hostname}\n"))?;
+        commands.push(format!("printf '%s\\n' '{hostname}' > /etc/hostname"));
+        let hn = run_argv("hostname", &[hostname])?;
+        commands.push(hn.cli.clone());
+        if !hn.success {
+            return Err(AgentError::Command(hn.stderr));
+        }
+    }
+
+    Ok(GuestActionResult::ok(
+        "set_hostname",
+        format!("hostname impostato a '{hostname}'"),
+        commands,
+    ))
+}
+
 pub fn set_dns_servers(servers: &[String], search: &[String]) -> AgentResult<GuestActionResult> {
     if servers.is_empty() {
         return Err(AgentError::InvalidArgument(
@@ -369,15 +397,15 @@ pub fn set_dns_servers(servers: &[String], search: &[String]) -> AgentResult<Gue
         .iter()
         .map(|s| format!("# nameserver {s}"))
         .collect::<Vec<_>>();
-    commands.push(format_cli_command(
-        "tee",
-        &["/etc/resolv.conf"],
-    ));
+    commands.push(format_cli_command("tee", &["/etc/resolv.conf"]));
     commands.push(cli);
 
     Ok(GuestActionResult::ok(
         "set_dns_servers",
-        format!("{} DNS server configurati in /etc/resolv.conf", validated.len()),
+        format!(
+            "{} DNS server configurati in /etc/resolv.conf",
+            validated.len()
+        ),
         commands,
     ))
 }
@@ -410,26 +438,31 @@ mod tests {
 
     #[test]
     fn equivalent_cli_for_static_ipv4_matches_ip_argv() {
-        let cli = format_cli_command(
-            "ip",
-            &["addr", "add", "10.10.0.5/24", "dev", "eth0"],
-        );
+        let cli = format_cli_command("ip", &["addr", "add", "10.10.0.5/24", "dev", "eth0"]);
         assert_eq!(cli, "ip addr add 10.10.0.5/24 dev eth0");
 
         let route = format_cli_command(
             "ip",
-            &["route", "replace", "default", "via", "10.10.0.1", "dev", "eth0"],
+            &[
+                "route",
+                "replace",
+                "default",
+                "via",
+                "10.10.0.1",
+                "dev",
+                "eth0",
+            ],
         );
-        assert_eq!(
-            route,
-            "ip route replace default via 10.10.0.1 dev eth0"
-        );
+        assert_eq!(route, "ip route replace default via 10.10.0.1 dev eth0");
     }
 
     #[test]
     fn cidr_validation_used_by_route_helpers() {
         assert!(CidrAddress::parse("0.0.0.0/0").is_ok());
         assert!(CidrAddress::parse("::/0").is_ok());
-        assert!(CidrAddress::parse("10.0.0.0/8").unwrap().require_v4().is_ok());
+        assert!(CidrAddress::parse("10.0.0.0/8")
+            .unwrap()
+            .require_v4()
+            .is_ok());
     }
 }

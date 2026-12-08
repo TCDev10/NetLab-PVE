@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use netlab_guest_agent::wifi_80211::{
-    collect_radio_telemetry, configure_access_point, AccessPointConfig, RadioPresence,
-    WifiHost, WirelessBand, WirelessSecurity, WirelessStandard,
+    collect_radio_telemetry, configure_access_point, AccessPointConfig, RadioPresence, WifiHost,
+    WirelessBand, WirelessSecurity, WirelessStandard,
 };
 use netlab_guest_agent::AgentError;
 
@@ -18,15 +18,13 @@ struct FakeHost {
 
 impl WifiHost for FakeHost {
     fn interface_exists(&self, iface: &str) -> bool {
-        self.interfaces
-            .lock()
-            .unwrap()
-            .iter()
-            .any(|i| i == iface)
+        self.interfaces.lock().unwrap().iter().any(|i| i == iface)
     }
 
     fn run_iw(&self, _args: &[&str]) -> Result<String, AgentError> {
-        Err(AgentError::Command("iw non disponibile nel fake host".into()))
+        Err(AgentError::Command(
+            "iw non disponibile nel fake host".into(),
+        ))
     }
 
     fn write_file(&self, path: &Path, contents: &str) -> Result<(), AgentError> {
@@ -58,6 +56,11 @@ fn ap_config() -> AccessPointConfig {
         mlo_links: vec![],
         country_code: "IT".into(),
         tx_power_dbm: 20.0,
+        fast_transition: false,
+        mobility_domain: None,
+        ft_over_ds: true,
+        vlan_id: None,
+        nas_identifier: None,
     }
 }
 

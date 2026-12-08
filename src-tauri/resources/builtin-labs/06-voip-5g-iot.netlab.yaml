@@ -1,0 +1,87 @@
+version: "1.1"
+name: "06 - Ufficio Convergente: Telefonia VoIP SIP/RTP, Rete 5G e Smart IoT MQTT"
+metadata:
+  author: "NetLab PVE"
+  description: "PBX SIP, due IP Phone, cell tower 5G + CO, MQTT IoT e softphone su PC."
+  tags: [voip, sip, 5g, iot, mqtt]
+nodes:
+  - name: SW-Office
+    type: switch
+    position: { x: 300, y: 220 }
+    interfaces:
+      - { name: Gi0/0, media: ethernet }
+      - { name: Gi0/1, media: ethernet }
+      - { name: Gi0/2, media: ethernet }
+      - { name: Gi0/3, media: ethernet }
+      - { name: Gi0/4, media: ethernet }
+  - name: PBX-Server
+    type: server
+    position: { x: 120, y: 80 }
+    interfaces:
+      - { name: eth0, media: ethernet, ipv4: "192.168.20.1/24" }
+    services:
+      - { type: custom, name: sip_pbx, enabled: true }
+      - { type: custom, name: mqtt, enabled: true }
+  - name: IP-Phone-1001
+    type: ip_phone
+    position: { x: 120, y: 360 }
+    interfaces:
+      - { name: SW, media: ethernet }
+      - { name: PC, media: ethernet }
+  - name: IP-Phone-1002
+    type: ip_phone
+    position: { x: 300, y: 360 }
+    interfaces:
+      - { name: SW, media: ethernet }
+      - { name: PC, media: ethernet }
+  - name: PC-Softphone
+    type: host
+    position: { x: 120, y: 480 }
+    interfaces:
+      - { name: eth0, media: ethernet, ipv4: "192.168.20.10/24" }
+  - name: Cell-Tower-5G
+    type: cell_tower
+    position: { x: 520, y: 200 }
+    interfaces:
+      - { name: s1, media: ethernet }
+      - { name: rf0, media: wireless }
+  - name: Central-Office
+    type: central_office
+    position: { x: 520, y: 60 }
+    interfaces:
+      - { name: eth0, media: ethernet, ipv4: "10.64.0.1/16" }
+      - { name: eth1, media: ethernet }
+  - name: Smartphone-5G
+    type: host
+    position: { x: 520, y: 360 }
+    interfaces:
+      - { name: eth0, media: ethernet }
+      - { name: wlan0, media: wireless }
+  - name: IoT-MCU
+    type: iot_mcu
+    position: { x: 420, y: 80 }
+    interfaces:
+      - { name: eth0, media: ethernet, ipv4: "192.168.20.50/24" }
+  - name: R-Edge
+    type: router
+    position: { x: 300, y: 80 }
+    interfaces:
+      - { name: eth0, media: ethernet, ipv4: "192.168.20.254/24" }
+      - { name: eth1, media: ethernet }
+links:
+  - endpoints: ["PBX-Server:eth0", "SW-Office:Gi0/0"]
+    type: wired
+  - endpoints: ["IP-Phone-1001:SW", "SW-Office:Gi0/1"]
+    type: wired
+  - endpoints: ["IP-Phone-1002:SW", "SW-Office:Gi0/2"]
+    type: wired
+  - endpoints: ["PC-Softphone:eth0", "IP-Phone-1001:PC"]
+    type: wired
+  - endpoints: ["IoT-MCU:eth0", "SW-Office:Gi0/3"]
+    type: wired
+  - endpoints: ["R-Edge:eth0", "SW-Office:Gi0/4"]
+    type: wired
+  - endpoints: ["Cell-Tower-5G:s1", "Central-Office:eth0"]
+    type: wired
+  - endpoints: ["Central-Office:eth1", "R-Edge:eth1"]
+    type: wired

@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://netlab-pve.local/schemas/l2-switching.schema.json",
+  "title": "NetLabL2Switching",
+  "description": "STP/RSTP port state, EtherChannel, Port Security and LLDP/CDP neighbor types.",
+  "$defs": {
+    "StpMode": { "type": "string", "enum": ["off", "stp", "rstp"] },
+    "StpPortState": {
+      "type": "string",
+      "enum": ["disabled", "blocking", "listening", "learning", "forwarding", "err_disabled"]
+    },
+    "StpPortRole": {
+      "type": "string",
+      "enum": ["disabled", "root", "designated", "alternate", "backup", "unknown"]
+    },
+    "StpPortStatus": {
+      "type": "object",
+      "required": ["interface", "state", "role"],
+      "properties": {
+        "interface": { "type": "string" },
+        "state": { "$ref": "#/$defs/StpPortState" },
+        "role": { "$ref": "#/$defs/StpPortRole" },
+        "pathCost": { "type": ["integer", "null"] },
+        "portSecurityEnabled": { "type": "boolean" },
+        "secureMacCount": { "type": ["integer", "null"] },
+        "maxMac": { "type": ["integer", "null"] }
+      }
+    },
+    "EtherChannelGroup": {
+      "type": "object",
+      "required": ["bond", "mode", "members"],
+      "properties": {
+        "bond": { "type": "string" },
+        "mode": { "type": "string", "enum": ["802_3ad", "balance_rr"] },
+        "members": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "required": ["interface"],
+            "properties": {
+              "interface": { "type": "string" },
+              "speedMbps": { "type": ["integer", "null"] },
+              "medium": { "type": ["string", "null"] }
+            }
+          }
+        },
+        "aggregatedSpeedMbps": { "type": ["integer", "null"] }
+      }
+    },
+    "PortSecurityConfig": {
+      "type": "object",
+      "required": ["interface", "enabled", "maxMac"],
+      "properties": {
+        "interface": { "type": "string" },
+        "enabled": { "type": "boolean" },
+        "maxMac": { "type": "integer", "minimum": 1, "maximum": 64 },
+        "sticky": { "type": "boolean" },
+        "violationAction": { "type": "string", "enum": ["shutdown", "restrict", "protect"] },
+        "stickyMacs": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "LldpNeighbor": {
+      "type": "object",
+      "required": ["localInterface", "via"],
+      "properties": {
+        "localInterface": { "type": "string" },
+        "chassisId": { "type": ["string", "null"] },
+        "systemName": { "type": ["string", "null"] },
+        "portId": { "type": ["string", "null"] },
+        "portDescription": { "type": ["string", "null"] },
+        "managementIp": { "type": ["string", "null"] },
+        "via": { "type": "string" }
+      }
+    }
+  }
+}

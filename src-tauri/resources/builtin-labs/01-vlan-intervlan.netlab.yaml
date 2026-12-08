@@ -1,0 +1,52 @@
+version: "1.1"
+name: "01 - Rete Aziendale Base: VLAN, Trunk 802.1Q e Inter-VLAN Routing"
+metadata:
+  author: "NetLab PVE"
+  description: "Switch L2 con VLAN 10/20, trunk 802.1Q verso router on-a-stick e due PC in VLAN diverse."
+  tags: [vlan, trunk, inter-vlan, base]
+nodes:
+  - name: SW1
+    type: switch
+    position: { x: 280, y: 220 }
+    interfaces:
+      - { name: Gi0/0, media: ethernet }
+      - { name: Gi0/1, media: ethernet }
+      - { name: Gi0/2, media: ethernet }
+  - name: R1
+    type: router
+    position: { x: 280, y: 80 }
+    interfaces:
+      - { name: eth0, media: ethernet, ipv4: "192.168.10.1/24" }
+      - { name: eth1, media: ethernet, ipv4: "192.168.20.1/24" }
+  - name: PC-VLAN10
+    type: host
+    position: { x: 80, y: 320 }
+    interfaces:
+      - { name: eth0, media: ethernet, ipv4: "192.168.10.10/24" }
+  - name: PC-VLAN20
+    type: host
+    position: { x: 480, y: 320 }
+    interfaces:
+      - { name: eth0, media: ethernet, ipv4: "192.168.20.10/24" }
+  - name: Server-DNS
+    type: server
+    position: { x: 480, y: 80 }
+    interfaces:
+      - { name: eth0, media: ethernet, ipv4: "192.168.10.2/24" }
+    services:
+      - { type: dns, name: dns, enabled: true }
+  - name: Laptop-Admin
+    type: host
+    position: { x: 80, y: 80 }
+    interfaces:
+      - { name: eth0, media: ethernet, ipv4: "192.168.10.50/24" }
+links:
+  - endpoints: ["R1:eth0", "SW1:Gi0/0"]
+    type: wired
+  - endpoints: ["PC-VLAN10:eth0", "SW1:Gi0/1"]
+    type: wired
+  - endpoints: ["PC-VLAN20:eth0", "SW1:Gi0/2"]
+    type: wired
+  - endpoints: ["Server-DNS:eth0", "R1:eth1"]
+    type: wired
+    degradation: { latency_ms: 1, jitter_ms: 0, packet_loss_percent: 0, bandwidth_mbps: 1000 }

@@ -84,6 +84,23 @@ pub fn write_memory() -> AgentResult<GuestActionResult> {
     .with_output(out.stdout, out.stderr))
 }
 
+/// Erase FRR startup-config (`write erase`).
+pub fn erase_startup_config() -> AgentResult<GuestActionResult> {
+    let lines = vec!["write erase".to_string()];
+    let out = run_argv_allow_failure("vtysh", &["-c", "write erase"])?;
+    let mut equiv = vtysh_equivalent_commands(&lines);
+    equiv.push("rm -f /etc/frr/frr.conf".into());
+    if out.success {
+        let _ = std::fs::remove_file("/etc/frr/frr.conf");
+    }
+    Ok(GuestActionResult::ok(
+        "frr_erase_config",
+        "startup-config FRR cancellata (write erase)",
+        equiv,
+    )
+    .with_output(out.stdout, out.stderr))
+}
+
 pub fn show_running_config() -> AgentResult<String> {
     let out = run_argv_allow_failure("vtysh", &["-c", "show running-config"])?;
     Ok(out.stdout)
@@ -124,7 +141,10 @@ mod tests {
             "end".into(),
         ];
         let equiv = vtysh_equivalent_commands(&lines);
-        assert!(equiv[0].contains("vtysh -c 'configure terminal'") || equiv[0].contains("vtysh -c configure"));
+        assert!(
+            equiv[0].contains("vtysh -c 'configure terminal'")
+                || equiv[0].contains("vtysh -c configure")
+        );
         assert!(equiv.iter().any(|c| c.contains("router ospf")));
         assert!(equiv.last().unwrap().matches("-c").count() >= 3);
     }

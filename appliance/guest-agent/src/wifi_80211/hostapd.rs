@@ -48,6 +48,43 @@ fn op_class_6ghz(width_mhz: u16) -> u16 {
     }
 }
 
+fn key_mgmt_with_ft(base: &str, ft: bool) -> String {
+    if ft {
+        match base {
+            "WPA-PSK" => "WPA-PSK FT-PSK".into(),
+            "SAE" => "SAE FT-SAE".into(),
+            "WPA-EAP-SHA256" => "WPA-EAP-SHA256 FT-EAP".into(),
+            other => other.into(),
+        }
+    } else {
+        base.into()
+    }
+}
+
+fn append_fast_transition(lines: &mut Vec<String>, config: &AccessPointConfig) {
+    if !config.fast_transition {
+        return;
+    }
+    let domain = config.mobility_domain.as_deref().unwrap_or("a1b2");
+    lines.push("ieee80211r=1".into());
+    lines.push(format!("mobility_domain={domain}"));
+    lines.push(format!(
+        "ft_over_ds={}",
+        if config.ft_over_ds { 1 } else { 0 }
+    ));
+    let nas = config
+        .nas_identifier
+        .clone()
+        .unwrap_or_else(|| config.interface.clone());
+    lines.push(format!("nas_identifier={nas}"));
+    lines.push("pmk_r1_push=1".into());
+    lines.push("ft_psk_generate_local=1".into());
+    // 802.11k neighbor reports + 802.11v BSS Transition Management
+    lines.push("ieee80211k=1".into());
+    lines.push("rrm_neighbor_report=1".into());
+    lines.push("bss_transition=1".into());
+}
+
 fn append_security(lines: &mut Vec<String>, config: &AccessPointConfig) {
     match config.security {
         WirelessSecurity::Open => {
@@ -61,7 +98,10 @@ fn append_security(lines: &mut Vec<String>, config: &AccessPointConfig) {
         }
         WirelessSecurity::Wpa2Psk => {
             lines.push("wpa=2".into());
-            lines.push("wpa_key_mgmt=WPA-PSK".into());
+            lines.push(format!(
+                "wpa_key_mgmt={}",
+                key_mgmt_with_ft("WPA-PSK", config.fast_transition)
+            ));
             lines.push("rsn_pairwise=CCMP".into());
             if let Some(pass) = &config.passphrase {
                 lines.push(format!("wpa_passphrase={pass}"));
@@ -69,7 +109,10 @@ fn append_security(lines: &mut Vec<String>, config: &AccessPointConfig) {
         }
         WirelessSecurity::Wpa3Sae => {
             lines.push("wpa=2".into());
-            lines.push("wpa_key_mgmt=SAE".into());
+            lines.push(format!(
+                "wpa_key_mgmt={}",
+                key_mgmt_with_ft("SAE", config.fast_transition)
+            ));
             lines.push("rsn_pairwise=CCMP".into());
             lines.push("ieee80211w=2".into());
             // sae_pwe=2 (both hunting-and-pecking and hash-to-element) is mandatory on 6 GHz.
@@ -81,16 +124,16 @@ fn append_security(lines: &mut Vec<String>, config: &AccessPointConfig) {
         }
         WirelessSecurity::Wpa3Enterprise => {
             lines.push("wpa=2".into());
-            lines.push("wpa_key_mgmt=WPA-EAP-SHA256".into());
+            lines.push(format!(
+                "wpa_key_mgmt={}",
+                key_mgmt_with_ft("WPA-EAP-SHA256", config.fast_transition)
+            ));
             lines.push("rsn_pairwise=CCMP".into());
             lines.push("ieee80211w=2".into());
             lines.push("ieee8021x=1".into());
             lines.push("sae_pwe=2".into());
             if let Some(radius) = &config.radius {
-                lines.push(format!(
-                    "auth_server_addr={}",
-                    radius.server
-                ));
+                lines.push(format!("auth_server_addr={}", radius.server));
                 lines.push(format!("auth_server_port={}", radius.port));
                 lines.push(format!(
                     "auth_server_shared_secret={}",
@@ -99,6 +142,7 @@ fn append_security(lines: &mut Vec<String>, config: &AccessPointConfig) {
             }
         }
     }
+    append_fast_transition(lines, config);
 }
 
 fn append_phy_capabilities(lines: &mut Vec<String>, config: &AccessPointConfig) {
@@ -118,14 +162,20 @@ fn append_phy_capabilities(lines: &mut Vec<String>, config: &AccessPointConfig) 
             lines.push("ieee80211n=1".into());
             lines.push("ieee80211ac=1".into());
             lines.push("ieee80211ax=1".into());
-            lines.push(format!("he_oper_chwidth={}", he_oper_chwidth(config.width_mhz)));
+            lines.push(format!(
+                "he_oper_chwidth={}",
+                he_oper_chwidth(config.width_mhz)
+            ));
         }
         WirelessStandard::Wifi7 => {
             lines.push("ieee80211n=1".into());
             lines.push("ieee80211ac=1".into());
             lines.push("ieee80211ax=1".into());
             lines.push("ieee80211be=1".into());
-            lines.push(format!("he_oper_chwidth={}", he_oper_chwidth(config.width_mhz)));
+            lines.push(format!(
+                "he_oper_chwidth={}",
+                he_oper_chwidth(config.width_mhz)
+            ));
             lines.push(format!(
                 "eht_oper_chwidth={}",
                 eht_oper_chwidth(config.width_mhz)
@@ -183,6 +233,16 @@ fn render_link_section(
 /// Build a real hostapd.conf (+ UCI wireless snippet) for Wi-Fi 6E/7 AP mode.
 pub fn generate_hostapd_bundle(config: &AccessPointConfig) -> AgentResult<HostapdBundle> {
     validate_access_point(config)?;
+    if config.fast_transition {
+        if let Some(domain) = &config.mobility_domain {
+            crate::wifi_80211::types::validate_mobility_domain(domain)
+                .map_err(crate::error::AgentError::InvalidRf)?;
+        } else {
+            return Err(crate::error::AgentError::InvalidRf(
+                "fast_transition richiede mobility_domain (4 hex)".into(),
+            ));
+        }
+    }
 
     let mut lines: Vec<String> = vec![
         "# Generated by netlab-guest-agent wifi_80211".into(),
@@ -368,7 +428,45 @@ mod tests {
             ],
             country_code: "IT".into(),
             tx_power_dbm: 20.0,
+            fast_transition: false,
+            mobility_domain: None,
+            ft_over_ds: true,
+            vlan_id: None,
+            nas_identifier: None,
         }
+    }
+
+    #[test]
+    fn generates_80211r_ft_with_shared_mobility_domain() {
+        let mut cfg = wifi7_mlo_config();
+        cfg.mlo_enabled = false;
+        cfg.mlo_links.clear();
+        cfg.width_mhz = 80;
+        cfg.band = WirelessBand::Band5;
+        cfg.channel = 36;
+        cfg.fast_transition = true;
+        cfg.mobility_domain = Some("a1b2".into());
+        cfg.ft_over_ds = true;
+        cfg.nas_identifier = Some("lap-01".into());
+        let bundle = generate_hostapd_bundle(&cfg).expect("ft");
+        let conf = &bundle.hostapd_conf;
+        assert!(conf.contains("ieee80211r=1"));
+        assert!(conf.contains("mobility_domain=a1b2"));
+        assert!(conf.contains("ft_over_ds=1"));
+        assert!(conf.contains("wpa_key_mgmt=SAE FT-SAE"));
+        assert!(conf.contains("ieee80211k=1"));
+        assert!(conf.contains("bss_transition=1"));
+        assert!(conf.contains("nas_identifier=lap-01"));
+    }
+
+    #[test]
+    fn rejects_ft_without_mobility_domain() {
+        let mut cfg = wifi7_mlo_config();
+        cfg.mlo_enabled = false;
+        cfg.mlo_links.clear();
+        cfg.fast_transition = true;
+        cfg.mobility_domain = None;
+        assert!(generate_hostapd_bundle(&cfg).is_err());
     }
 
     #[test]

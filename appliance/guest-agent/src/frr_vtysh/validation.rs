@@ -1,8 +1,6 @@
 use std::net::Ipv4Addr;
 
 use crate::error::{AgentError, AgentResult};
-use crate::switch_vlan::validate_vlan_id;
-
 /// BGP ASN: 1–4294967295 (asplain; 0 reserved).
 pub fn validate_bgp_asn(asn: u32) -> AgentResult<()> {
     if asn == 0 {
@@ -17,9 +15,7 @@ pub fn validate_bgp_asn(asn: u32) -> AgentResult<()> {
 pub fn validate_ospf_area_id(area: &str) -> AgentResult<String> {
     let trimmed = area.trim();
     if trimmed.is_empty() {
-        return Err(AgentError::InvalidArgument(
-            "OSPF Area ID vuoto".into(),
-        ));
+        return Err(AgentError::InvalidArgument("OSPF Area ID vuoto".into()));
     }
     if let Ok(n) = trimmed.parse::<u32>() {
         // Canonical dotted form for FRR.
@@ -52,8 +48,6 @@ pub fn validate_router_id(router_id: &str) -> AgentResult<()> {
     })?;
     Ok(())
 }
-
-pub use validate_vlan_id;
 
 #[cfg(test)]
 mod tests {

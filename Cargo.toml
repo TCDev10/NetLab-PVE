@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "src-tauri",
     "appliance/guest-agent",
+    "appliance/host-agent",
 ]
 
 [workspace.package]

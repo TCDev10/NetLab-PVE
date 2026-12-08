@@ -1,8 +1,6 @@
 use crate::error::{AgentError, AgentResult};
 
-use super::types::{
-    MloNegotiatedLink, RadioPresence, RadioTelemetry, ScanNetwork, WirelessBand,
-};
+use super::types::{MloNegotiatedLink, RadioPresence, RadioTelemetry, ScanNetwork, WirelessBand};
 use super::validation::freq_to_channel;
 
 /// Parse `iw dev <iface> scan dump` / `iw dev <iface> scan` textual output.
@@ -88,7 +86,8 @@ pub fn parse_iw_scan(output: &str) -> AgentResult<Vec<ScanNetwork>> {
             if let Some(w) = extract_width_mhz(trimmed) {
                 channel_width_mhz = Some(w);
             }
-        } else if trimmed.contains("Authentication suites:") || trimmed.contains("* Authentication suites:")
+        } else if trimmed.contains("Authentication suites:")
+            || trimmed.contains("* Authentication suites:")
         {
             if trimmed.contains("SAE") {
                 push_unique(&mut security, "WPA3-SAE");
@@ -185,12 +184,7 @@ pub fn parse_iw_link(interface: &str, output: &str) -> AgentResult<RadioTelemetr
     for raw in output.lines() {
         let line = raw.trim();
         if let Some(rest) = line.strip_prefix("Connected to ") {
-            telemetry.bssid = Some(
-                rest.split_whitespace()
-                    .next()
-                    .unwrap_or("")
-                    .to_string(),
-            );
+            telemetry.bssid = Some(rest.split_whitespace().next().unwrap_or("").to_string());
         } else if let Some(v) = line.strip_prefix("SSID:") {
             telemetry.connected_ssid = Some(v.trim().to_string());
         } else if let Some(v) = line.strip_prefix("freq:") {
